@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PDF Unlock</title>
+<meta name="description" content="Remove the password from a PDF. Runs entirely in your browser; your file is never uploaded.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23111'/%3E%3Cpath d='M11 15v-3a5 5 0 0 1 9.6-2' stroke='%23f4f1ea' stroke-width='2.2' fill='none' stroke-linecap='round'/%3E%3Crect x='8' y='15' width='16' height='11' rx='2' fill='%23f4f1ea'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<script>
+  // Apply saved theme before first paint to avoid a flash.
+  try {
+    const s = JSON.parse(localStorage.getItem('pdfunlock.settings') || 'null');
+    if (s && s.css) for (const [k, v] of Object.entries(s.css)) document.documentElement.style.setProperty(k, v);
+  } catch (_) {}
+</script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><span class="mark" aria-hidden="true"></span>PDF Unlock</div>
+    <button id="open-settings" class="ghost" aria-controls="settings" aria-expanded="false">Customise</button>
+  </header>
+
+  <main>
+    <section class="card">
+      <h1>Unlock a PDF</h1>
+      <p class="lede">Your file stays on this device. Unlocking runs inside your browser and nothing is uploaded or stored.</p>
+
+      <form id="form" novalidate>
+        <label id="drop" class="drop" for="file">
+          <input id="file" type="file" accept="application/pdf,.pdf">
+          <span class="drop-title" id="drop-title">Choose a PDF</span>
+          <span class="drop-sub" id="drop-sub">or drop it here</span>
+        </label>
+
+        <div class="field">
+          <label for="password">Password <span class="muted">(optional)</span></label>
+          <div class="pw">
+            <input id="password" type="password" autocomplete="off" spellcheck="false" placeholder="Only if the PDF asks for one">
+            <button type="button" id="toggle-pw" class="link" aria-pressed="false">Show</button>
+          </div>
+        </div>
+
+        <button id="unlock" class="primary" type="submit" disabled>Unlock</button>
+      </form>
+
+      <div id="status" class="status" role="status" aria-live="polite" hidden></div>
+    </section>
+
+    <p class="foot">Powered by <a href="https://github.com/qpdf/qpdf" target="_blank" rel="noopener">qpdf</a> compiled to WebAssembly.</p>
+  </main>
+
+  <aside id="settings" class="settings" aria-label="Appearance settings" hidden>
+    <div class="settings-head">
+      <h2>Customise</h2>
+      <button id="close-settings" class="link" aria-label="Close settings">Close</button>
+    </div>
+
+    <div class="group">
+      <h3>Presets</h3>
+      <div class="presets" id="presets"></div>
+    </div>
+
+    <div class="group">
+      <h3>Colours</h3>
+      <div class="colors" id="colors"></div>
+    </div>
+
+    <div class="group">
+      <h3>Type</h3>
+      <div class="field"><label for="font-heading">Heading font</label><select id="font-heading"></select></div>
+      <div class="field"><label for="font-body">Body font</label><select id="font-body"></select></div>
+      <div class="field"><label for="font-custom">Any Google Font <span class="muted">(name, then Apply)</span></label>
+        <div class="row"><input id="font-custom" type="text" placeholder="e.g. Fraunces"><button type="button" id="font-custom-apply" class="ghost small">Apply</button></div>
+        <div class="row tight"><label class="check"><input type="checkbox" id="custom-heading" checked> headings</label><label class="check"><input type="checkbox" id="custom-body"> body</label></div>
+      </div>
+      <div class="field"><label for="font-size">Text size <output id="font-size-out"></output></label><input id="font-size" type="range" min="13" max="22" step="1"></div>
+      <div class="field"><label for="heading-weight">Heading weight <output id="heading-weight-out"></output></label><input id="heading-weight" type="range" min="300" max="800" step="100"></div>
+      <div class="field"><label for="letter-spacing">Heading letter spacing <output id="letter-spacing-out"></output></label><input id="letter-spacing" type="range" min="-0.04" max="0.12" step="0.01"></div>
+    </div>
+
+    <div class="group">
+      <h3>Shape</h3>
+      <div class="field"><label for="radius">Corner radius <output id="radius-out"></output></label><input id="radius" type="range" min="0" max="28" step="1"></div>
+      <div class="field"><label for="border">Border width <output id="border-out"></output></label><input id="border" type="range" min="0" max="3" step="0.5"></div>
+      <div class="field"><label for="width">Card width <output id="width-out"></output></label><input id="width" type="range" min="380" max="760" step="20"></div>
+    </div>
+
+    <div class="group">
+      <h3>Settings code</h3>
+      <div class="field"><label for="settings-code">Copy to save or share your look; paste one to load it</label>
+        <textarea id="settings-code" rows="4" spellcheck="false"></textarea>
+        <div class="row"><button type="button" id="copy-code" class="ghost small">Copy</button><button type="button" id="load-code" class="ghost small">Load pasted code</button></div>
+        <span id="code-msg" class="muted small-text" aria-live="polite"></span>
+      </div>
+    </div>
+
+    <button id="reset" class="ghost wide" type="button">Reset to default</button>
+  </aside>
+  <div id="scrim" class="scrim" hidden></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
