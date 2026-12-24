@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PDF Unlock</title>
-<meta name="description" content="Remove the password from a PDF. Runs entirely in your browser; your file is never uploaded.">
+<meta name="description" content="Remove the password from a PDF or reduce its file size. Runs entirely in your browser; your file is never uploaded.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23111'/%3E%3Cpath d='M11 15v-3a5 5 0 0 1 9.6-2' stroke='%23f4f1ea' stroke-width='2.2' fill='none' stroke-linecap='round'/%3E%3Crect x='8' y='15' width='16' height='11' rx='2' fill='%23f4f1ea'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -24,6 +24,7 @@
   </header>
 
   <main>
+    <div class="tools">
     <section class="card">
       <h1>Unlock a PDF</h1>
       <p class="lede">Your file stays on this device. Unlocking runs inside your browser and nothing is uploaded or stored.</p>
@@ -49,7 +50,31 @@
       <div id="status" class="status" role="status" aria-live="polite" hidden></div>
     </section>
 
-    <p class="foot">Powered by <a href="https://github.com/qpdf/qpdf" target="_blank" rel="noopener">qpdf</a> compiled to WebAssembly.</p>
+    <section class="card">
+      <h2>Reduce PDF size</h2>
+      <p class="lede">Choose how much smaller you want it. Pictures are recompressed; text stays sharp and selectable.</p>
+
+      <form id="reduce-form" novalidate>
+        <label id="reduce-drop" class="drop" for="reduce-file">
+          <input id="reduce-file" type="file" accept="application/pdf,.pdf">
+          <span class="drop-title" id="reduce-drop-title">Choose a PDF</span>
+          <span class="drop-sub" id="reduce-drop-sub">or drop it here</span>
+        </label>
+
+        <div class="field">
+          <label for="reduce-percent">Reduce by <output id="reduce-percent-out" for="reduce-percent"></output></label>
+          <input id="reduce-percent" type="range" step="1">
+          <span id="reduce-hint" class="muted small-text"></span>
+        </div>
+
+        <button id="reduce" class="primary" type="submit" disabled>Reduce size</button>
+      </form>
+
+      <div id="reduce-status" class="status" role="status" aria-live="polite" hidden></div>
+    </section>
+    </div>
+
+    <p class="foot">Powered by <a href="https://github.com/qpdf/qpdf" target="_blank" rel="noopener">qpdf</a> compiled to WebAssembly and <a href="https://github.com/Hopding/pdf-lib" target="_blank" rel="noopener">pdf-lib</a>.</p>
   </main>
 
   <aside id="settings" class="settings" aria-label="Appearance settings" hidden>

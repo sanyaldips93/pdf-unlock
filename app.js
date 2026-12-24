@@ -2,31 +2,105 @@
   'use strict';
   const $ = (id) => document.getElementById(id);
 
-  /* ---------------- Unlock ---------------- */
-  const form = $('form'), fileInput = $('file'), drop = $('drop');
-  const pw = $('password'), btn = $('unlock'), status = $('status');
-  let file = null, downloadUrl = null, busy = false;
+  // Percentage the user may take off a PDF. At 50 the result is never smaller than half the original.
+  const REDUCE = { min: 5, max: 50, initial: 30 };
 
-  function setFile(f) {
-    if (!f) return;
-    if (!/\.pdf$/i.test(f.name) && f.type !== 'application/pdf') {
-      return showStatus('error', 'That is not a PDF file.');
+  /* ---------------- Shared tool panel: file picker, worker run, status ---------------- */
+  // `prefix` selects the elements: '' for Unlock, 'reduce-' for Reduce.
+  // `options()` is sent to the worker with the file; `describe(result, file)` returns { suffix, note } on success.
+  function createPanel({ prefix, button, workerUrl, busyText, onFile, options, describe }) {
+    const el = (id) => $(prefix + id);
+    const fileInput = el('file'), drop = el('drop'), status = el('status');
+    let file = null, downloadUrl = null, busy = false;
+
+    function setFile(f) {
+      if (!f || busy) return;
+      if (!/\.pdf$/i.test(f.name) && f.type !== 'application/pdf') {
+        return showStatus('error', 'That is not a PDF file.');
+      }
+      file = f;
+      el('drop-title').textContent = f.name;
+      el('drop-sub').textContent = formatSize(f.size) + ' · click to change';
+      drop.classList.add('has-file');
+      button.disabled = false;
+      clearStatus();
+      onFile?.(f);
     }
-    file = f;
-    $('drop-title').textContent = f.name;
-    $('drop-sub').textContent = formatSize(f.size) + ' · click to change';
-    drop.classList.add('has-file');
-    btn.disabled = false;
-    clearStatus();
+
+    fileInput.addEventListener('change', () => setFile(fileInput.files[0]));
+    ['dragenter', 'dragover'].forEach((e) => drop.addEventListener(e, (ev) => { ev.preventDefault(); drop.classList.add('over'); }));
+    ['dragleave', 'drop'].forEach((e) => drop.addEventListener(e, () => drop.classList.remove('over')));
+    drop.addEventListener('drop', (ev) => { ev.preventDefault(); setFile(ev.dataTransfer.files[0]); });
+
+    el('form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!file || busy) return;
+      busy = true; button.disabled = fileInput.disabled = true;
+      showStatus('busy', busyText);
+
+      let worker, result;
+      try {
+        const bytes = await file.arrayBuffer();
+        worker = new Worker(workerUrl);
+        result = await new Promise((resolve) => {
+          worker.onmessage = (ev) => {
+            if (ev.data.progress) status.querySelector('.msg').textContent = ev.data.progress;
+            else resolve(ev.data);
+          };
+          worker.onerror = (ev) => resolve({ ok: false, message: 'The PDF engine failed to start. ' + (ev.message || '') });
+          worker.postMessage({ bytes, ...options() }, [bytes]);
+        });
+      } catch (_) {
+        result = { ok: false, message: 'This file could not be read. Choose it again.' };
+      }
+      worker?.terminate(); // kill the process whatever the outcome
+
+      busy = false; button.disabled = fileInput.disabled = false;
+      if (!result.ok) return showStatus('error', result.message);
+
+      const { suffix, note } = describe(result, file);
+      if (downloadUrl) URL.revokeObjectURL(downloadUrl);
+      downloadUrl = URL.createObjectURL(new Blob([result.bytes], { type: 'application/pdf' }));
+      const name = file.name.replace(/\.pdf$/i, '') + suffix + '.pdf';
+      showStatus('ok', note, { href: downloadUrl, name });
+      triggerDownload(downloadUrl, name);
+    });
+
+    function showStatus(kind, msg, dl) {
+      status.hidden = false;
+      status.className = 'status ' + kind;
+      status.innerHTML = '';
+      if (kind === 'busy') { const s = document.createElement('span'); s.className = 'spinner'; status.appendChild(s); }
+      const m = document.createElement('span'); m.className = 'msg'; m.textContent = msg; status.appendChild(m);
+      if (dl) {
+        const a = document.createElement('a');
+        a.className = 'download'; a.href = dl.href; a.download = dl.name; a.textContent = 'Download again';
+        status.appendChild(a);
+      }
+    }
+    function clearStatus() { status.hidden = true; status.innerHTML = ''; }
   }
 
-  fileInput.addEventListener('change', () => setFile(fileInput.files[0]));
-  ['dragenter', 'dragover'].forEach((e) => drop.addEventListener(e, (ev) => { ev.preventDefault(); drop.classList.add('over'); }));
-  ['dragleave', 'drop'].forEach((e) => drop.addEventListener(e, () => drop.classList.remove('over')));
-  drop.addEventListener('drop', (ev) => { ev.preventDefault(); setFile(ev.dataTransfer.files[0]); });
   // Stop the browser opening a PDF dropped outside the box.
   window.addEventListener('dragover', (e) => e.preventDefault());
   window.addEventListener('drop', (e) => e.preventDefault());
+
+  function triggerDownload(href, name) {
+    const a = document.createElement('a');
+    a.href = href; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  }
+  function formatSize(b) { return b < 1024 * 1024 ? Math.max(1, Math.round(b / 1024)) + ' KB' : (b / 1048576).toFixed(1) + ' MB'; }
+
+  /* ---------------- Unlock ---------------- */
+  const pw = $('password');
+  createPanel({
+    prefix: '', button: $('unlock'), workerUrl: 'worker.js', busyText: 'Unlocking…',
+    options: () => ({ password: pw.value }),
+    describe: (result) => ({
+      suffix: '-unlocked',
+      note: result.ownerOnly ? 'Unlocked. This PDF only had editing/printing restrictions, so no password was needed.' : 'Unlocked.',
+    }),
+  });
 
   $('toggle-pw').addEventListener('click', (e) => {
     const show = pw.type === 'password';
@@ -35,51 +109,35 @@
     e.currentTarget.setAttribute('aria-pressed', String(show));
   });
 
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    if (!file || busy) return;
-    busy = true; btn.disabled = true;
-    showStatus('busy', 'Unlocking…');
+  /* ---------------- Reduce size ---------------- */
+  const percent = $('reduce-percent');
+  let reduceFile = null;
+  percent.min = REDUCE.min; percent.max = REDUCE.max; percent.value = REDUCE.initial;
 
-    const bytes = await file.arrayBuffer();
-    const worker = new Worker('worker.js');
-    const result = await new Promise((resolve) => {
-      worker.onmessage = (ev) => resolve(ev.data);
-      worker.onerror = (ev) => resolve({ ok: false, message: 'The PDF engine failed to start. ' + (ev.message || '') });
-      worker.postMessage({ bytes, password: pw.value }, [bytes]);
-    });
-    worker.terminate(); // kill the process whatever the outcome
+  function syncPercent() {
+    $('reduce-percent-out').textContent = percent.value + '%';
+    $('reduce-hint').textContent = reduceFile
+      ? `${formatSize(reduceFile.size)} to about ${formatSize(reduceFile.size * (1 - percent.value / 100))}`
+      : `Up to ${REDUCE.max}%. PDFs that are mostly text may not shrink this far.`;
+  }
+  percent.addEventListener('input', syncPercent);
+  syncPercent();
 
-    busy = false; btn.disabled = false;
-    if (!result.ok) return showStatus('error', result.message);
-
-    if (downloadUrl) URL.revokeObjectURL(downloadUrl);
-    downloadUrl = URL.createObjectURL(new Blob([result.bytes], { type: 'application/pdf' }));
-    const name = file.name.replace(/\.pdf$/i, '') + '-unlocked.pdf';
-    const note = result.ownerOnly ? 'Unlocked. This PDF only had editing/printing restrictions, so no password was needed.' : 'Unlocked.';
-    showStatus('ok', note, { href: downloadUrl, name });
-    triggerDownload(downloadUrl, name);
+  createPanel({
+    prefix: 'reduce-', button: $('reduce'), workerUrl: 'reduce-worker.js', busyText: 'Reducing…',
+    onFile: (f) => { reduceFile = f; syncPercent(); },
+    options: () => ({ percent: +percent.value, maxPercent: REDUCE.max }),
+    describe: (result, file) => {
+      const size = result.bytes.byteLength;
+      const cut = Math.round((1 - size / file.size) * 100);
+      let note = `${formatSize(file.size)} to ${formatSize(size)}, ${cut}% smaller.`;
+      if (!result.reached) note += ` ${result.percent}% was not possible: the rest is text, fonts or images that cannot be shrunk further.`;
+      else if (result.lossless) note += ' No picture quality was lost.';
+      else if (cut > result.percent + 5) note += ' It shrank past your target at the highest picture quality.';
+      if (result.signed) note += ' The digital signature in this PDF is no longer valid.';
+      return { suffix: '-reduced', note };
+    },
   });
-
-  function triggerDownload(href, name) {
-    const a = document.createElement('a');
-    a.href = href; a.download = name; document.body.appendChild(a); a.click(); a.remove();
-  }
-
-  function showStatus(kind, msg, dl) {
-    status.hidden = false;
-    status.className = 'status ' + kind;
-    status.innerHTML = '';
-    if (kind === 'busy') { const s = document.createElement('span'); s.className = 'spinner'; status.appendChild(s); }
-    const m = document.createElement('span'); m.className = 'msg'; m.textContent = msg; status.appendChild(m);
-    if (dl) {
-      const a = document.createElement('a');
-      a.className = 'download'; a.href = dl.href; a.download = dl.name; a.textContent = 'Download again';
-      status.appendChild(a);
-    }
-  }
-  function clearStatus() { status.hidden = true; status.innerHTML = ''; }
-  function formatSize(b) { return b < 1024 * 1024 ? Math.max(1, Math.round(b / 1024)) + ' KB' : (b / 1048576).toFixed(1) + ' MB'; }
 
   /* ---------------- Appearance settings ---------------- */
   const KEY = 'pdfunlock.settings';

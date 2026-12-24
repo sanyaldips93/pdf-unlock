@@ -43,14 +43,15 @@ h1, h2, h3 { font-family: var(--font-heading); font-weight: var(--heading-weight
 .mark { width: 10px; height: 10px; background: var(--text); border-radius: 50%; }
 
 main { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 48px 16px; }
+.tools { width: 100%; display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 24px; }
 .card {
-  width: 100%; max-width: var(--card-width);
+  flex: 1 1 min(400px, 100%); max-width: var(--card-width);
   background: var(--surface);
   border: var(--border) solid var(--line);
   border-radius: var(--radius);
   padding: clamp(24px, 5vw, 44px);
 }
-h1 { font-size: clamp(2rem, 6vw, 2.75rem); line-height: 1.1; }
+h1, .card h2 { font-size: clamp(2rem, 6vw, 2.75rem); line-height: 1.1; }
 .lede { color: var(--muted); margin: 12px 0 28px; }
 .muted { color: var(--muted); font-weight: 400; }
 .foot { color: var(--muted); font-size: 0.8rem; margin-top: 24px; text-align: center; }
