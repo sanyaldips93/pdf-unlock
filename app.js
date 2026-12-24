@@ -5,7 +5,7 @@
   // Percentage the user may take off a PDF. At 50 the result is never smaller than half the original.
   const REDUCE = { min: 5, max: 50, initial: 30 };
 
-  // Opens Customise: add #admin to the site address and enter this. It only hides the panel;
+  // Opens Customise: press Log in (top right) and enter this. It only hides the panel;
   // this file is public, so never put a real password here.
   const ADMIN_PASSWORD = 'ink-and-paper-47';
 
@@ -327,9 +327,11 @@
     isAdmin = on;
     try { if (on) localStorage.setItem(ADMIN_KEY, '1'); else localStorage.removeItem(ADMIN_KEY); } catch (_) {}
     settings = on ? load() : structuredClone(DEFAULTS);
-    $('admin-bar').hidden = !on;
+    syncAdminBar();
     apply();
   }
+  function syncAdminBar() { $('admin-bar').hidden = !isAdmin; $('admin-login').hidden = isAdmin; }
+  // #admin on the address also opens the login screen.
   function checkAdminLink() {
     if (location.hash !== '#admin') return;
     history.replaceState(null, '', location.pathname + location.search); // so the link works again next time
@@ -348,10 +350,11 @@
   });
   $('admin-cancel').addEventListener('click', () => adminDialog.close());
   adminDialog.addEventListener('close', () => { adminPw.value = adminMsg.textContent = ''; });
-  $('admin-signout').addEventListener('click', () => setAdmin(false));
+  $('admin-signout').addEventListener('click', () => { setAdmin(false); $('admin-login').focus(); });
+  $('admin-login').addEventListener('click', () => adminDialog.showModal());
   window.addEventListener('hashchange', checkAdminLink);
 
-  $('admin-bar').hidden = !isAdmin;
+  syncAdminBar();
   apply();
   checkAdminLink();
 })();

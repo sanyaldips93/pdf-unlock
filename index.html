@@ -20,9 +20,10 @@
 <body>
   <header class="top">
     <div class="brand"><span class="mark" aria-hidden="true"></span>PDF Unlock</div>
+    <button type="button" id="admin-login" class="ghost">Log in</button>
     <div class="row" id="admin-bar" hidden>
       <button type="button" id="open-settings" class="ghost" aria-controls="settings" aria-expanded="false">Customise</button>
-      <button type="button" id="admin-signout" class="ghost">Sign out</button>
+      <button type="button" id="admin-signout" class="ghost">Log out</button>
     </div>
   </header>
 
@@ -131,13 +132,13 @@
 
   <dialog id="admin-dialog" class="card" aria-labelledby="admin-title">
     <form id="admin-form" novalidate>
-      <h2 id="admin-title">Admin sign in</h2>
+      <h2 id="admin-title">Log in</h2>
       <div class="field">
         <label for="admin-password">Admin password</label>
         <input id="admin-password" type="password" autocomplete="off" aria-describedby="admin-msg">
         <span id="admin-msg" class="muted small-text" role="alert"></span>
       </div>
-      <button class="primary" type="submit">Sign in</button>
+      <button class="primary" type="submit">Log in</button>
       <button id="admin-cancel" class="ghost wide" type="button">Cancel</button>
     </form>
   </dialog>
