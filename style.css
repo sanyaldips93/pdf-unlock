@@ -153,7 +153,7 @@ output { color: var(--muted); text-transform: none; letter-spacing: 0; }
 textarea { font-family: ui-monospace, monospace; font-size: 0.75rem; resize: vertical; }
 .small-text { font-size: 0.8rem; }
 
-/* Admin sign in */
+/* Admin login */
 #admin-dialog { width: min(400px, calc(100vw - 32px)); color: var(--text); }
 #admin-dialog::backdrop { background: rgba(0,0,0,.45); }
 #admin-dialog .field { margin: 24px 0; }
