@@ -5,6 +5,10 @@
   // Percentage the user may take off a PDF. At 50 the result is never smaller than half the original.
   const REDUCE = { min: 5, max: 50, initial: 30 };
 
+  // Opens Customise: add #admin to the site address and enter this. It only hides the panel;
+  // this file is public, so never put a real password here.
+  const ADMIN_PASSWORD = 'ink-and-paper-47';
+
   /* ---------------- Shared tool panel: file picker, worker run, status ---------------- */
   // `prefix` selects the elements: '' for Unlock, 'reduce-' for Reduce.
   // `options()` is sent to the worker with the file; `describe(result, file)` returns { suffix, note } on success.
@@ -140,7 +144,7 @@
   });
 
   /* ---------------- Appearance settings ---------------- */
-  const KEY = 'pdfunlock.settings';
+  const KEY = 'pdfunlock.settings', ADMIN_KEY = 'pdfunlock.admin';
   const root = document.documentElement;
 
   const COLOR_FIELDS = [
@@ -167,7 +171,10 @@
     fontSize: 16, headingWeight: 500, tracking: 0, radius: 4, border: 1, width: 520,
   };
 
-  let settings = load();
+  let isAdmin = false;
+  try { isAdmin = !!localStorage.getItem(ADMIN_KEY); } catch (_) {}
+  // Only an admin sees a saved look; everyone else gets the default.
+  let settings = isAdmin ? load() : structuredClone(DEFAULTS);
 
   function load() {
     try {
@@ -206,7 +213,7 @@
     for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
     loadFonts([s.headingFont, s.bodyFont]);
     // Also persist the resolved CSS vars so the pre-paint script in index.html can restore them.
-    try { localStorage.setItem(KEY, JSON.stringify({ ...s, css: vars })); } catch (_) {}
+    if (isAdmin) try { localStorage.setItem(KEY, JSON.stringify({ ...s, css: vars })); } catch (_) {}
     syncControls();
     if (document.activeElement !== codeEl) codeEl.value = JSON.stringify(settings);
   }
@@ -314,5 +321,37 @@
   scrim.addEventListener('click', () => openDrawer(false));
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !drawer.hidden) openDrawer(false); });
 
+  // Admin
+  const adminDialog = $('admin-dialog'), adminPw = $('admin-password'), adminMsg = $('admin-msg');
+  function setAdmin(on) {
+    isAdmin = on;
+    try { if (on) localStorage.setItem(ADMIN_KEY, '1'); else localStorage.removeItem(ADMIN_KEY); } catch (_) {}
+    settings = on ? load() : structuredClone(DEFAULTS);
+    $('admin-bar').hidden = !on;
+    apply();
+  }
+  function checkAdminLink() {
+    if (location.hash !== '#admin') return;
+    history.replaceState(null, '', location.pathname + location.search); // so the link works again next time
+    if (isAdmin) return openDrawer(true);
+    if (!adminDialog.open) adminDialog.showModal();
+  }
+  $('admin-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (adminPw.value !== ADMIN_PASSWORD) {
+      adminMsg.textContent = 'Wrong password.';
+      return adminPw.select();
+    }
+    adminDialog.close();
+    setAdmin(true);
+    openDrawer(true);
+  });
+  $('admin-cancel').addEventListener('click', () => adminDialog.close());
+  adminDialog.addEventListener('close', () => { adminPw.value = adminMsg.textContent = ''; });
+  $('admin-signout').addEventListener('click', () => setAdmin(false));
+  window.addEventListener('hashchange', checkAdminLink);
+
+  $('admin-bar').hidden = !isAdmin;
   apply();
+  checkAdminLink();
 })();
