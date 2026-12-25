@@ -2,6 +2,7 @@
 
 Remove the password/encryption from a PDF, or reduce its file size, entirely in the browser. Nothing is uploaded; there is no backend.
 
+- The home page lists every action; each opens on its own page (`#/unlock`, `#/reduce`). All pages live in `index.html`, and the router is in `app.js`.
 - Engine: [qpdf](https://github.com/qpdf/qpdf) 12.2 compiled to WebAssembly ([@neslinesli93/qpdf-wasm](https://www.npmjs.com/package/@neslinesli93/qpdf-wasm) 0.3.1, vendored in `vendor/`), run in a Web Worker that is terminated after every attempt.
 - Owner-password-only PDFs (print/copy/edit restrictions) unlock without a password.
 - If the PDF needs an open password and none or a wrong one is given, it stops immediately with a message. No retries.

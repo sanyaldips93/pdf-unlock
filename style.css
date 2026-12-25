@@ -39,13 +39,24 @@ h1, h2, h3 { font-family: var(--font-heading); font-weight: var(--heading-weight
   padding: 20px clamp(16px, 4vw, 40px);
   border-bottom: var(--border) solid var(--line);
 }
-.brand { font-family: var(--font-heading); font-size: 1.35rem; font-weight: var(--heading-weight); letter-spacing: var(--heading-tracking); display: flex; align-items: center; gap: 10px; }
+.brand { text-decoration: none; font-family: var(--font-heading); font-size: 1.35rem; font-weight: var(--heading-weight); letter-spacing: var(--heading-tracking); display: flex; align-items: center; gap: 10px; }
 .mark { width: 10px; height: 10px; background: var(--text); border-radius: 50%; }
 
 main { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 48px 16px; }
-.tools { width: 100%; display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 24px; }
+.page { width: 100%; max-width: var(--card-width); }
+.page h1:focus { outline: none; }
+.back { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin-bottom: 8px; font-size: 0.9rem; color: var(--muted); text-decoration: none; }
+.back::before { content: "←"; }
+.back:hover { color: var(--text); }
+.actions { list-style: none; margin: 0; padding: 0; border-top: var(--border) solid var(--line); }
+.actions li { border-bottom: var(--border) solid var(--line); }
+.actions a { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 16px; padding: 18px 0; text-decoration: none; }
+.actions a::after { content: "→"; grid-area: 1 / 2 / span 2; color: var(--muted); transition: transform .15s, color .15s; }
+.actions a:hover::after { color: var(--text); transform: translateX(4px); }
+.action-name { font-family: var(--font-heading); font-size: 1.5rem; font-weight: var(--heading-weight); letter-spacing: var(--heading-tracking); line-height: 1.25; }
+.actions a:hover .action-name { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+.action-about { grid-column: 1; color: var(--muted); font-size: 0.9rem; }
 .card {
-  flex: 1 1 min(400px, 100%); max-width: var(--card-width);
   background: var(--surface);
   border: var(--border) solid var(--line);
   border-radius: var(--radius);
@@ -88,7 +99,7 @@ input[type=text]:focus, input[type=password]:focus, select:focus { outline: none
 .pw .link { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); }
 
 button { font: inherit; cursor: pointer; color: inherit; }
-button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+button:focus-visible, a:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 .primary {
   width: 100%; margin-top: 28px; min-height: 48px;
   background: var(--accent); color: var(--accent-text);

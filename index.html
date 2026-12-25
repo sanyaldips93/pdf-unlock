@@ -19,7 +19,7 @@
 </head>
 <body>
   <header class="top">
-    <div class="brand"><span class="mark" aria-hidden="true"></span>PDF Unlock</div>
+    <a class="brand" href="#/"><span class="mark" aria-hidden="true"></span>PDF Unlock</a>
     <button type="button" id="admin-login" class="ghost">Log in</button>
     <div class="row" id="admin-bar" hidden>
       <button type="button" id="open-settings" class="ghost" aria-controls="settings" aria-expanded="false">Customise</button>
@@ -28,9 +28,26 @@
   </header>
 
   <main>
-    <div class="tools">
+    <!-- One data-page per screen; the router in app.js shows the one named in the address (#/unlock). -->
+    <section class="page" data-page="">
+      <h1 tabindex="-1">What do you need to do?</h1>
+      <p class="lede">Your file stays on this device. Nothing is uploaded or stored.</p>
+      <ul class="actions">
+        <li><a href="#/unlock">
+          <span class="action-name">Unlock a PDF</span>
+          <span class="action-about">Remove its password or its printing and editing restrictions</span>
+        </a></li>
+        <li><a href="#/reduce">
+          <span class="action-name">Reduce PDF size</span>
+          <span class="action-about">Make the file smaller, by the amount you choose</span>
+        </a></li>
+      </ul>
+    </section>
+
+    <div class="page" data-page="unlock" hidden>
+    <a class="back" href="#/">All actions</a>
     <section class="card">
-      <h1>Unlock a PDF</h1>
+      <h1 tabindex="-1">Unlock a PDF</h1>
       <p class="lede">Your file stays on this device. Unlocking runs inside your browser and nothing is uploaded or stored.</p>
 
       <form id="form" novalidate>
@@ -53,9 +70,12 @@
 
       <div id="status" class="status" role="status" aria-live="polite" hidden></div>
     </section>
+    </div>
 
+    <div class="page" data-page="reduce" hidden>
+    <a class="back" href="#/">All actions</a>
     <section class="card">
-      <h2>Reduce PDF size</h2>
+      <h1 tabindex="-1">Reduce PDF size</h1>
       <p class="lede">Choose how much smaller you want it. Pictures are recompressed; text stays sharp and selectable.</p>
 
       <form id="reduce-form" novalidate>
