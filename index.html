@@ -8,11 +8,22 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23111'/%3E%3Cpath d='M11 15v-3a5 5 0 0 1 9.6-2' stroke='%23f4f1ea' stroke-width='2.2' fill='none' stroke-linecap='round'/%3E%3Crect x='8' y='15' width='16' height='11' rx='2' fill='%23f4f1ea'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<script src="look.js"></script>
 <script>
-  // Apply the admin's saved theme before first paint to avoid a flash. Everyone else gets the default look.
+  // Apply the saved look before first paint to avoid a flash: the site's (look.js), or a newer one made in this browser.
+  window.savedLook = () => {
+    let mine = null;
+    try {
+      mine = JSON.parse(localStorage.getItem('pdfunlock.settings') || 'null');
+      // Looks from before savedAt existed only count for a logged-in admin.
+      if (mine && !mine.savedAt) mine = localStorage.getItem('pdfunlock.admin') ? { ...mine, savedAt: 1 } : null;
+    } catch (_) {}
+    const site = window.SITE_LOOK;
+    return mine && mine.savedAt > (site?.savedAt || 0) ? mine : site;
+  };
   try {
-    const s = JSON.parse(localStorage.getItem('pdfunlock.settings') || 'null');
-    if (localStorage.getItem('pdfunlock.admin') && s && s.css) for (const [k, v] of Object.entries(s.css)) document.documentElement.style.setProperty(k, v);
+    const s = savedLook();
+    if (s && s.css) for (const [k, v] of Object.entries(s.css)) document.documentElement.style.setProperty(k, v);
   } catch (_) {}
 </script>
 <link rel="stylesheet" href="style.css">
@@ -124,6 +135,19 @@
         <div class="row"><button type="button" id="copy-code" class="ghost small">Copy</button><button type="button" id="load-code" class="ghost small">Load pasted code</button></div>
         <span id="code-msg" class="muted small-text" aria-live="polite"></span>
       </div>
+    </div>
+
+    <div class="group">
+      <h3>Save for everyone</h3>
+      <form id="publish-form" novalidate>
+        <div class="field" id="publish-key-field">
+          <label for="publish-key">GitHub key</label>
+          <input id="publish-key" type="password" autocomplete="off" spellcheck="false" aria-describedby="publish-help">
+          <span id="publish-help" class="muted small-text">Needed once per login. Choose only the pdf-unlock repository when you make it. <a id="publish-key-link" target="_blank" rel="noopener">Create a key</a></span>
+        </div>
+        <button id="publish" class="primary" type="submit">Save for everyone</button>
+        <span id="publish-msg" class="muted small-text" role="status"></span>
+      </form>
     </div>
 
     <button id="reset" class="ghost wide" type="button">Reset to default</button>

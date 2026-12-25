@@ -173,15 +173,11 @@
 
   let isAdmin = false;
   try { isAdmin = !!localStorage.getItem(ADMIN_KEY); } catch (_) {}
-  // Only an admin sees a saved look; everyone else gets the default.
-  let settings = isAdmin ? load() : structuredClone(DEFAULTS);
+  let settings = load();
 
   function load() {
-    try {
-      const s = JSON.parse(localStorage.getItem(KEY) || 'null');
-      if (s) { delete s.css; return { ...DEFAULTS, ...s, vars: { ...DEFAULTS.vars, ...(s.vars || {}) } }; }
-    } catch (_) {}
-    return structuredClone(DEFAULTS);
+    const { css, savedAt, ...s } = window.savedLook?.() || {}; // defined in index.html
+    return { ...DEFAULTS, ...s, vars: { ...DEFAULTS.vars, ...s.vars } };
   }
 
   function fontStack(name) {
@@ -197,9 +193,8 @@
     return !known || !known[1].startsWith('system');
   }
 
-  function apply() {
-    const s = settings;
-    const vars = {
+  function cssVars(s) {
+    return {
       ...s.vars,
       '--font-heading': fontStack(s.headingFont),
       '--font-body': fontStack(s.bodyFont),
@@ -210,13 +205,26 @@
       '--border': s.border + 'px',
       '--card-width': s.width + 'px',
     };
-    for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
+  }
+
+  // Show the current settings without saving them.
+  function render() {
+    const s = settings;
+    for (const [k, v] of Object.entries(cssVars(s))) root.style.setProperty(k, v);
     loadFonts([s.headingFont, s.bodyFont]);
-    // Also persist the resolved CSS vars so the pre-paint script in index.html can restore them.
-    if (isAdmin) try { localStorage.setItem(KEY, JSON.stringify({ ...s, css: vars })); } catch (_) {}
     syncControls();
     if (document.activeElement !== codeEl) codeEl.value = JSON.stringify(settings);
   }
+
+  // Show the settings and keep them in this browser, including after logout.
+  function apply() {
+    render();
+    keepLook(look());
+    publishMsg.textContent = 'Visitors do not see this change yet.';
+  }
+  // The resolved CSS vars are stored too so the pre-paint script in index.html can restore them.
+  function look() { return { ...settings, css: cssVars(settings), savedAt: Date.now() }; }
+  function keepLook(l) { try { localStorage.setItem(KEY, JSON.stringify(l)); } catch (_) {} }
 
   // One <link> per Google Font. Ask for a weight range; static single-weight fonts reject that, so fall back to the plain family.
   const loadedFonts = new Set();
@@ -292,6 +300,59 @@
 
   $('reset').addEventListener('click', () => { settings = structuredClone(DEFAULTS); apply(); });
 
+  /* ---------------- Save for everyone: commits the look to look.js, which GitHub Pages then serves ---------------- */
+  const REPO = 'sanyaldips93/pdf-unlock', GH_KEY = 'pdfunlock.githubKey';
+  const publishKey = $('publish-key'), publishMsg = $('publish-msg');
+  $('publish-key-link').href = 'https://github.com/settings/personal-access-tokens/new?' + new URLSearchParams({
+    name: 'PDF Unlock look', description: 'Lets the Customise panel save the look for every visitor.',
+    target_name: REPO.split('/')[0], contents: 'write', expires_in: '366',
+  });
+
+  function savedKey() { try { return localStorage.getItem(GH_KEY) || ''; } catch (_) { return ''; } }
+  function setKey(k) {
+    try { if (k) localStorage.setItem(GH_KEY, k); else localStorage.removeItem(GH_KEY); } catch (_) {}
+    publishKey.value = '';
+    $('publish-key-field').hidden = !!k;
+  }
+  async function github(key, options) {
+    const res = await fetch(`https://api.github.com/repos/${REPO}/contents/look.js`, {
+      cache: 'no-store', ...options,
+      headers: { Accept: 'application/vnd.github+json', Authorization: 'Bearer ' + key },
+    });
+    if (!res.ok) throw res.status;
+    return res.json();
+  }
+  $('publish-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const key = publishKey.value.trim() || savedKey();
+    if (!key) { publishMsg.textContent = 'Paste a GitHub key first.'; return publishKey.focus(); }
+    const btn = $('publish');
+    btn.disabled = true; publishMsg.textContent = 'Saving…';
+    const l = look();
+    try {
+      const { sha } = await github(key);
+      const bytes = new TextEncoder().encode(`// Written by Save for everyone in the Customise panel.\nwindow.SITE_LOOK = ${JSON.stringify(l)};\n`);
+      await github(key, {
+        method: 'PUT',
+        body: JSON.stringify({ message: 'Update the site look', sha, content: btoa(String.fromCharCode(...bytes)) }),
+      });
+      setKey(key);
+      window.SITE_LOOK = l;
+      // Changes made while saving are newer and stay marked as unsaved.
+      if (JSON.stringify(cssVars(settings)) === JSON.stringify(l.css)) {
+        keepLook(l);
+        publishMsg.textContent = 'Saved. Visitors will see it within about 10 minutes.';
+      }
+    } catch (err) {
+      if (err === 401 || err === 403 || err === 404) setKey('');
+      publishMsg.textContent = err === 401 ? 'GitHub did not accept that key. It may be wrong or expired.'
+        : err === 403 || err === 404 ? `That key cannot change ${REPO}. It needs Contents: Read and write.`
+        : err === 409 ? 'Someone else saved at the same time. Try again.'
+        : 'Could not reach GitHub. Nothing was saved for visitors.';
+    }
+    btn.disabled = false;
+  });
+
   function ensureOption(sel, name) {
     if (![...sel.options].some((o) => o.value === name)) {
       const o = document.createElement('option'); o.value = o.textContent = name; sel.appendChild(o);
@@ -326,9 +387,10 @@
   function setAdmin(on) {
     isAdmin = on;
     try { if (on) localStorage.setItem(ADMIN_KEY, '1'); else localStorage.removeItem(ADMIN_KEY); } catch (_) {}
-    settings = on ? load() : structuredClone(DEFAULTS);
+    if (!on) setKey(''); // the admin password is public, so never leave the key behind
+    settings = load();
     syncAdminBar();
-    apply();
+    render();
   }
   function syncAdminBar() { $('admin-bar').hidden = !isAdmin; $('admin-login').hidden = isAdmin; }
   // #admin on the address also opens the login screen.
@@ -354,7 +416,8 @@
   $('admin-login').addEventListener('click', () => adminDialog.showModal());
   window.addEventListener('hashchange', checkAdminLink);
 
+  setKey(savedKey());
   syncAdminBar();
-  apply();
+  render();
   checkAdminLink();
 })();
