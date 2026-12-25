@@ -15,8 +15,11 @@
     let mine = null;
     try {
       mine = JSON.parse(localStorage.getItem('pdfunlock.settings') || 'null');
-      // Looks from before savedAt existed only count for a logged-in admin.
-      if (mine && !mine.savedAt) mine = localStorage.getItem('pdfunlock.admin') ? { ...mine, savedAt: 1 } : null;
+      // Looks from before savedAt existed count once an admin has logged in.
+      if (mine && !mine.savedAt) {
+        if (localStorage.getItem('pdfunlock.admin')) localStorage.setItem('pdfunlock.settings', JSON.stringify(mine = { ...mine, savedAt: 1 }));
+        else mine = null;
+      }
     } catch (_) {}
     const site = window.SITE_LOOK;
     return mine && mine.savedAt > (site?.savedAt || 0) ? mine : site;
@@ -135,19 +138,6 @@
         <div class="row"><button type="button" id="copy-code" class="ghost small">Copy</button><button type="button" id="load-code" class="ghost small">Load pasted code</button></div>
         <span id="code-msg" class="muted small-text" aria-live="polite"></span>
       </div>
-    </div>
-
-    <div class="group">
-      <h3>Save for everyone</h3>
-      <form id="publish-form" novalidate>
-        <div class="field" id="publish-key-field">
-          <label for="publish-key">GitHub key</label>
-          <input id="publish-key" type="password" autocomplete="off" spellcheck="false" aria-describedby="publish-help">
-          <span id="publish-help" class="muted small-text">Needed once per login. Choose only the pdf-unlock repository when you make it. <a id="publish-key-link" target="_blank" rel="noopener">Create a key</a></span>
-        </div>
-        <button id="publish" class="primary" type="submit">Save for everyone</button>
-        <span id="publish-msg" class="muted small-text" role="status"></span>
-      </form>
     </div>
 
     <button id="reset" class="ghost wide" type="button">Reset to default</button>

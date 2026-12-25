@@ -1,2 +1,2 @@
-// Written by Save for everyone in the Customise panel. null means the default look.
+// The look every visitor gets. null means the default look; see README.md to change it.
 window.SITE_LOOK = null;

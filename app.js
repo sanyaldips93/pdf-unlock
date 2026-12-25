@@ -219,12 +219,9 @@
   // Show the settings and keep them in this browser, including after logout.
   function apply() {
     render();
-    keepLook(look());
-    publishMsg.textContent = 'Visitors do not see this change yet.';
+    // The resolved CSS vars are stored too so the pre-paint script in index.html can restore them.
+    try { localStorage.setItem(KEY, JSON.stringify({ ...settings, css: cssVars(settings), savedAt: Date.now() })); } catch (_) {}
   }
-  // The resolved CSS vars are stored too so the pre-paint script in index.html can restore them.
-  function look() { return { ...settings, css: cssVars(settings), savedAt: Date.now() }; }
-  function keepLook(l) { try { localStorage.setItem(KEY, JSON.stringify(l)); } catch (_) {} }
 
   // One <link> per Google Font. Ask for a weight range; static single-weight fonts reject that, so fall back to the plain family.
   const loadedFonts = new Set();
@@ -300,59 +297,6 @@
 
   $('reset').addEventListener('click', () => { settings = structuredClone(DEFAULTS); apply(); });
 
-  /* ---------------- Save for everyone: commits the look to look.js, which GitHub Pages then serves ---------------- */
-  const REPO = 'sanyaldips93/pdf-unlock', GH_KEY = 'pdfunlock.githubKey';
-  const publishKey = $('publish-key'), publishMsg = $('publish-msg');
-  $('publish-key-link').href = 'https://github.com/settings/personal-access-tokens/new?' + new URLSearchParams({
-    name: 'PDF Unlock look', description: 'Lets the Customise panel save the look for every visitor.',
-    target_name: REPO.split('/')[0], contents: 'write', expires_in: '366',
-  });
-
-  function savedKey() { try { return localStorage.getItem(GH_KEY) || ''; } catch (_) { return ''; } }
-  function setKey(k) {
-    try { if (k) localStorage.setItem(GH_KEY, k); else localStorage.removeItem(GH_KEY); } catch (_) {}
-    publishKey.value = '';
-    $('publish-key-field').hidden = !!k;
-  }
-  async function github(key, options) {
-    const res = await fetch(`https://api.github.com/repos/${REPO}/contents/look.js`, {
-      cache: 'no-store', ...options,
-      headers: { Accept: 'application/vnd.github+json', Authorization: 'Bearer ' + key },
-    });
-    if (!res.ok) throw res.status;
-    return res.json();
-  }
-  $('publish-form').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const key = publishKey.value.trim() || savedKey();
-    if (!key) { publishMsg.textContent = 'Paste a GitHub key first.'; return publishKey.focus(); }
-    const btn = $('publish');
-    btn.disabled = true; publishMsg.textContent = 'Saving…';
-    const l = look();
-    try {
-      const { sha } = await github(key);
-      const bytes = new TextEncoder().encode(`// Written by Save for everyone in the Customise panel.\nwindow.SITE_LOOK = ${JSON.stringify(l)};\n`);
-      await github(key, {
-        method: 'PUT',
-        body: JSON.stringify({ message: 'Update the site look', sha, content: btoa(String.fromCharCode(...bytes)) }),
-      });
-      setKey(key);
-      window.SITE_LOOK = l;
-      // Changes made while saving are newer and stay marked as unsaved.
-      if (JSON.stringify(cssVars(settings)) === JSON.stringify(l.css)) {
-        keepLook(l);
-        publishMsg.textContent = 'Saved. Visitors will see it within about 10 minutes.';
-      }
-    } catch (err) {
-      if (err === 401 || err === 403 || err === 404) setKey('');
-      publishMsg.textContent = err === 401 ? 'GitHub did not accept that key. It may be wrong or expired.'
-        : err === 403 || err === 404 ? `That key cannot change ${REPO}. It needs Contents: Read and write.`
-        : err === 409 ? 'Someone else saved at the same time. Try again.'
-        : 'Could not reach GitHub. Nothing was saved for visitors.';
-    }
-    btn.disabled = false;
-  });
-
   function ensureOption(sel, name) {
     if (![...sel.options].some((o) => o.value === name)) {
       const o = document.createElement('option'); o.value = o.textContent = name; sel.appendChild(o);
@@ -387,7 +331,6 @@
   function setAdmin(on) {
     isAdmin = on;
     try { if (on) localStorage.setItem(ADMIN_KEY, '1'); else localStorage.removeItem(ADMIN_KEY); } catch (_) {}
-    if (!on) setKey(''); // the admin password is public, so never leave the key behind
     settings = load();
     syncAdminBar();
     render();
@@ -416,7 +359,6 @@
   $('admin-login').addEventListener('click', () => adminDialog.showModal());
   window.addEventListener('hashchange', checkAdminLink);
 
-  setKey(savedKey());
   syncAdminBar();
   render();
   checkAdminLink();
