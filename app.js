@@ -143,6 +143,25 @@
     },
   });
 
+  /* ---------------- Pages ---------------- */
+  // To add an action: a data-page block and a link in the list, both in index.html.
+  const pages = [...document.querySelectorAll('[data-page]')];
+  const siteTitle = document.title;
+  function showPage() {
+    const name = location.hash.replace(/^#\/?/, '');
+    const page = pages.find((p) => p.dataset.page === name) || pages[0]; // unknown address: the list
+    for (const p of pages) p.hidden = p !== page;
+    const heading = page.querySelector('h1');
+    document.title = page === pages[0] ? siteTitle : `${heading.textContent} · ${siteTitle}`;
+    return heading;
+  }
+  window.addEventListener('hashchange', () => {
+    const heading = showPage();
+    window.scrollTo(0, 0);
+    heading.focus({ preventScroll: true }); // so screen readers announce the new page
+  });
+  showPage();
+
   /* ---------------- Appearance settings ---------------- */
   const KEY = 'pdfunlock.settings', ADMIN_KEY = 'pdfunlock.admin';
   const root = document.documentElement;
