@@ -1,4 +1,4 @@
-# PDF Unlock
+# pdfops
 
 Remove the password/encryption from a PDF, reduce its file size, or merge several PDFs into one, entirely in the browser. Nothing is uploaded; there is no backend.
 
