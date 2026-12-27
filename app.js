@@ -2,6 +2,9 @@
   'use strict';
   const $ = (id) => document.getElementById(id);
 
+  // Everything runs in the visitor's memory, several copies of the file at once, so big files can crash the tab.
+  const MAX_FILE_MB = 50;
+
   // Percentage the user may take off a PDF. At 50 the result is never smaller than half the original.
   const REDUCE = { min: 5, max: 50, initial: 30 };
 
@@ -12,17 +15,24 @@
   /* ---------------- Shared tool panel: file picker, worker run, status ---------------- */
   // `prefix` selects the elements: '' for Unlock, 'reduce-' for Reduce.
   // `options()` is sent to the worker with the file; `describe(result, file)` returns { suffix, note } on success.
-  function createPanel({ prefix, button, workerUrl, busyText, onFile, options, describe }) {
+  // `multiple` collects several files in the `list` element, where they can be reordered; the size limit covers them all.
+  // `name` is how other panels refer to this one while it runs: only one job runs at a time.
+  let running = null;
+  function createPanel({ name: jobName, prefix, button, workerUrl, busyText, multiple = false, onFile, options = () => ({}), describe }) {
     const el = (id) => $(prefix + id);
     const fileInput = el('file'), drop = el('drop'), status = el('status');
-    let file = null, downloadUrl = null, busy = false;
+    const isPdf = (f) => /\.pdf$/i.test(f.name) || f.type === 'application/pdf';
+    let files = [], downloadUrl = null, busy = false;
+    const emptyHint = multiple ? `or drop them here · up to ${MAX_FILE_MB} MB in total` : `or drop it here · up to ${MAX_FILE_MB} MB`;
+    el('drop-sub').textContent = emptyHint;
 
     function setFile(f) {
       if (!f || busy) return;
-      if (!/\.pdf$/i.test(f.name) && f.type !== 'application/pdf') {
-        return showStatus('error', 'That is not a PDF file.');
+      if (!isPdf(f)) return showStatus('error', 'That is not a PDF file.');
+      if (f.size > MAX_FILE_MB * 1048576) {
+        return showStatus('error', `That PDF is over the ${MAX_FILE_MB} MB limit. Choose a smaller one.`);
       }
-      file = f;
+      files = [f];
       el('drop-title').textContent = f.name;
       el('drop-sub').textContent = formatSize(f.size) + ' · click to change';
       drop.classList.add('has-file');
@@ -31,46 +41,119 @@
       onFile?.(f);
     }
 
-    fileInput.addEventListener('change', () => setFile(fileInput.files[0]));
+    function addFiles(added) {
+      if (!added.length || busy) return;
+      const other = added.find((f) => !isPdf(f));
+      if (other) return showStatus('error', `“${other.name}” is not a PDF file. Nothing was added.`);
+      const total = totalSize([...files, ...added]);
+      if (total > MAX_FILE_MB * 1048576) {
+        return showStatus('error', `That would make ${formatSize(total)} in total, over the ${MAX_FILE_MB} MB limit. Nothing was added.`);
+      }
+      files.push(...added);
+      clearStatus();
+      renderList();
+    }
+
+    function renderList() {
+      el('list').replaceChildren(...files.map((f, i) => {
+        const li = document.createElement('li');
+        const name = document.createElement('span'); name.className = 'file-name'; name.textContent = f.name;
+        const size = document.createElement('span'); size.className = 'muted small-text'; size.textContent = formatSize(f.size);
+        const text = document.createElement('div'); text.append(name, size);
+        const act = (symbol, label, disabled, onClick) => {
+          const b = document.createElement('button');
+          b.type = 'button'; b.className = 'icon'; b.textContent = symbol; b.disabled = disabled || busy;
+          b.setAttribute('aria-label', `${label} ${f.name}, ${i + 1} of ${files.length}`);
+          b.addEventListener('click', onClick);
+          return b;
+        };
+        li.append(text,
+          act('↑', 'Move up', i === 0, () => move(i, i - 1)),
+          act('↓', 'Move down', i === files.length - 1, () => move(i, i + 1)),
+          act('✕', 'Remove', false, () => remove(i)));
+        return li;
+      }));
+      el('list').hidden = !files.length;
+      el('drop-title').textContent = files.length ? 'Add more PDFs' : 'Choose PDFs';
+      el('drop-sub').textContent = files.length
+        ? `${files.length} ${files.length === 1 ? 'file' : 'files'} · ${formatSize(totalSize(files))} of ${MAX_FILE_MB} MB`
+        : emptyHint;
+      button.disabled = busy || files.length < 2;
+    }
+    // Redrawing the list drops keyboard focus, so both put it back.
+    function move(from, to) {
+      files.splice(to, 0, ...files.splice(from, 1));
+      clearStatus();
+      renderList();
+      const [, up, down] = el('list').children[to].children;
+      const same = to < from ? up : down;
+      (same.disabled ? (same === up ? down : up) : same).focus();
+    }
+    function remove(i) {
+      files.splice(i, 1);
+      clearStatus();
+      renderList();
+      (el('list').children[Math.min(i, files.length - 1)]?.lastChild || fileInput).focus();
+    }
+
+    const take = multiple ? (list) => addFiles([...list]) : (list) => setFile(list[0]);
+    fileInput.addEventListener('change', () => {
+      take(fileInput.files);
+      if (multiple) fileInput.value = ''; // so a removed file can be chosen again
+    });
     ['dragenter', 'dragover'].forEach((e) => drop.addEventListener(e, (ev) => { ev.preventDefault(); drop.classList.add('over'); }));
     ['dragleave', 'drop'].forEach((e) => drop.addEventListener(e, () => drop.classList.remove('over')));
-    drop.addEventListener('drop', (ev) => { ev.preventDefault(); setFile(ev.dataTransfer.files[0]); });
+    drop.addEventListener('drop', (ev) => { ev.preventDefault(); take(ev.dataTransfer.files); });
 
     el('form').addEventListener('submit', async (e) => {
       e.preventDefault();
-      if (!file || busy) return;
-      busy = true; button.disabled = fileInput.disabled = true;
-      showStatus('busy', busyText);
+      if (files.length < (multiple ? 2 : 1) || busy) return;
+      if (running) return showStatus('error', `${running} is still running. Wait for it to finish, or cancel it first.`);
+      running = jobName;
+      setBusy(true);
 
-      let worker, result;
+      let worker, result, cancel;
+      const cancelled = new Promise((resolve) => { cancel = () => resolve({ cancelled: true }); });
+      showStatus('busy', busyText, null, cancel);
       try {
-        const bytes = await file.arrayBuffer();
-        worker = new Worker(workerUrl);
-        result = await new Promise((resolve) => {
+        const read = await Promise.race([Promise.all(files.map((f) => f.arrayBuffer())), cancelled]);
+        result = read.cancelled ? read : await new Promise((resolve) => {
+          cancelled.then(resolve);
+          worker = new Worker(workerUrl);
           worker.onmessage = (ev) => {
             if (ev.data.progress) status.querySelector('.msg').textContent = ev.data.progress;
             else resolve(ev.data);
           };
           worker.onerror = (ev) => resolve({ ok: false, message: 'The PDF engine failed to start. ' + (ev.message || '') });
-          worker.postMessage({ bytes, ...options() }, [bytes]);
+          const input = multiple ? { files: read.map((bytes, i) => ({ name: files[i].name, bytes })) } : { bytes: read[0] };
+          worker.postMessage({ ...input, ...options() }, read);
         });
       } catch (_) {
-        result = { ok: false, message: 'This file could not be read. Choose it again.' };
+        result = { ok: false, message: multiple ? 'One of these files could not be read. Remove them and choose them again.' : 'This file could not be read. Choose it again.' };
       }
       worker?.terminate(); // kill the process whatever the outcome
 
-      busy = false; button.disabled = fileInput.disabled = false;
+      running = null;
+      setBusy(false);
+      if (result.cancelled) {
+        showStatus('cancelled', 'Cancelled. No file was made.');
+        return button.focus({ preventScroll: true }); // the Cancel button that had focus is gone
+      }
       if (!result.ok) return showStatus('error', result.message);
 
-      const { suffix, note } = describe(result, file);
+      const { suffix, note } = describe(result, files[0]);
       if (downloadUrl) URL.revokeObjectURL(downloadUrl);
       downloadUrl = URL.createObjectURL(new Blob([result.bytes], { type: 'application/pdf' }));
-      const name = file.name.replace(/\.pdf$/i, '') + suffix + '.pdf';
+      const name = files[0].name.replace(/\.pdf$/i, '') + suffix + '.pdf';
       showStatus('ok', note, { href: downloadUrl, name });
       triggerDownload(downloadUrl, name);
     });
 
-    function showStatus(kind, msg, dl) {
+    function setBusy(on) {
+      busy = on; button.disabled = fileInput.disabled = on;
+      if (multiple) renderList(); // its buttons follow `busy`
+    }
+    function showStatus(kind, msg, dl, onCancel) {
       status.hidden = false;
       status.className = 'status ' + kind;
       status.innerHTML = '';
@@ -80,6 +163,12 @@
         const a = document.createElement('a');
         a.className = 'download'; a.href = dl.href; a.download = dl.name; a.textContent = 'Download again';
         status.appendChild(a);
+      }
+      if (onCancel) {
+        const c = document.createElement('button');
+        c.type = 'button'; c.className = 'ghost small'; c.textContent = 'Cancel';
+        c.addEventListener('click', onCancel);
+        status.appendChild(c);
       }
     }
     function clearStatus() { status.hidden = true; status.innerHTML = ''; }
@@ -95,10 +184,12 @@
   }
   function formatSize(b) { return b < 1024 * 1024 ? Math.max(1, Math.round(b / 1024)) + ' KB' : (b / 1048576).toFixed(1) + ' MB'; }
 
+  function totalSize(files) { return files.reduce((total, f) => total + f.size, 0); }
+
   /* ---------------- Unlock ---------------- */
   const pw = $('password');
   createPanel({
-    prefix: '', button: $('unlock'), workerUrl: 'worker.js', busyText: 'Unlocking…',
+    name: 'Unlock', prefix: '', button: $('unlock'), workerUrl: 'worker.js', busyText: 'Unlocking…',
     options: () => ({ password: pw.value }),
     describe: (result) => ({
       suffix: '-unlocked',
@@ -128,7 +219,7 @@
   syncPercent();
 
   createPanel({
-    prefix: 'reduce-', button: $('reduce'), workerUrl: 'reduce-worker.js', busyText: 'Reducing…',
+    name: 'Reduce size', prefix: 'reduce-', button: $('reduce'), workerUrl: 'reduce-worker.js', busyText: 'Reducing…',
     onFile: (f) => { reduceFile = f; syncPercent(); },
     options: () => ({ percent: +percent.value, maxPercent: REDUCE.max }),
     describe: (result, file) => {
@@ -141,6 +232,17 @@
       if (result.signed) note += ' The digital signature in this PDF is no longer valid.';
       return { suffix: '-reduced', note };
     },
+  });
+
+  /* ---------------- Merge ---------------- */
+  createPanel({
+    name: 'Merge', prefix: 'merge-', button: $('merge'), workerUrl: 'merge-worker.js', busyText: 'Checking the PDFs…',
+    multiple: true,
+    describe: (result) => ({
+      suffix: '-merged',
+      note: `Merged into one PDF, ${formatSize(result.bytes.byteLength)}.`
+        + (result.restricted ? ' Printing and editing restrictions were removed.' : ''),
+    }),
   });
 
   /* ---------------- Pages ---------------- */

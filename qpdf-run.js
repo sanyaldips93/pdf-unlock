@@ -1,11 +1,13 @@
-/* Shared by both workers: runs qpdf (WASM) off the main thread. */
+/* Shared by all workers: runs qpdf (WASM) off the main thread. */
 importScripts('vendor/qpdf.js'); // defines global `Module` factory
 
 // This qpdf build only honours locateFile; the browser HTTP cache serves repeat loads.
 const WASM_URL = new URL('vendor/qpdf.wasm', self.location.href).href;
 
 // Each qpdf call gets a fresh module instance: emscripten main() is not re-entrant.
-async function qpdf(args, input) {
+// `inputs` is the bytes of /in.pdf, or an object of { path: bytes } when there are several files.
+async function qpdf(args, inputs) {
+  const files = inputs instanceof Uint8Array ? { '/in.pdf': inputs } : inputs;
   let stderr = '';
   // This build has no print hooks: it binds console.log/error when the instance is created.
   const origErr = console.error, origLog = console.log;
@@ -20,7 +22,7 @@ async function qpdf(args, input) {
   } finally {
     console.error = origErr; console.log = origLog;
   }
-  m.FS.writeFile('/in.pdf', input);
+  for (const [path, bytes] of Object.entries(files)) m.FS.writeFile(path, bytes);
   let code;
   try {
     code = m.callMain(args);

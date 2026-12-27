@@ -9,6 +9,7 @@ const N = (s) => PDFName.of(s);
 const MIN_IMAGE_BYTES = 4096;     // smaller images are not worth touching
 const SAMPLE_SIZE = 10;           // images used to search for the quality in image-heavy files
 const CACHE_PIXELS = 40e6;        // decoded pixels kept in memory between passes
+const MAX_IMAGE_PIXELS = 100e6;   // bigger images are left alone: decoding one takes 4 bytes a pixel, several times over
 const WINDOW = 0.005;             // land within 0.5% of the original size
 
 self.onmessage = async ({ data }) => {
@@ -177,9 +178,10 @@ function findImages(doc) {
     const isJpeg = last === 'DCTDecode';
     if (!channels || (!isJpeg && last !== 'FlateDecode')) continue;
     if (!isJpeg && get('BitsPerComponent')?.asNumber() !== 8) continue;
+    const width = get('Width').asNumber(), height = get('Height').asNumber();
+    if (width * height > MAX_IMAGE_PIXELS) continue;
     found.push({
-      ref, stream: o, filters, isJpeg, channels, bytes: o.contents.length,
-      width: get('Width').asNumber(), height: get('Height').asNumber(), broken: false, bitmap: null,
+      ref, stream: o, filters, isJpeg, channels, bytes: o.contents.length, width, height, broken: false, bitmap: null,
     });
   }
   return found;
@@ -248,7 +250,8 @@ async function decode(image) {
   if (isJpeg) {
     let bytes = stream.contents;
     if (filters.length > 1) bytes = unwrap(stream, filters.slice(0, -1));
-    const { data, components } = cleanJpeg(bytes);
+    const { data, components, pixels } = cleanJpeg(bytes);
+    if (pixels > MAX_IMAGE_PIXELS) throw new Error('image too large'); // the PDF can misstate a JPEG's size
     if (components !== channels || param('ColorTransform', 1) === 0) throw new Error('unsupported JPEG');
     return createImageBitmap(new Blob([data], { type: 'image/jpeg' }));
   }
@@ -276,22 +279,25 @@ function unwrap(stream, filters) {
 }
 
 // PDF viewers ignore a JPEG's own EXIF rotation and ICC profile but browsers apply them, so drop APP1/APP2.
-// Also reads the number of colour components.
+// Also reads the number of colour components and pixels.
 function cleanJpeg(b) {
   const parts = [b.subarray(0, 2)];
-  let i = 2, components = 0;
+  let i = 2, components = 0, pixels = 0;
   while (i + 4 <= b.length) {
     if (b[i] !== 0xff) throw new Error('bad JPEG');
     const marker = b[i + 1];
     if (marker === 0xff) { i++; continue; }           // fill byte
     if (marker === 0xda) break;                        // image data starts
     const end = i + 2 + (b[i + 2] << 8 | b[i + 3]);
-    if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) components = b[i + 9];
+    if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) {
+      components = b[i + 9];
+      pixels = (b[i + 5] << 8 | b[i + 6]) * (b[i + 7] << 8 | b[i + 8]);
+    }
     if (marker !== 0xe1 && marker !== 0xe2) parts.push(b.subarray(i, end));
     i = end;
   }
   parts.push(b.subarray(i));
-  return { data: new Blob(parts), components };
+  return { data: new Blob(parts), components, pixels };
 }
 
 function undoPngPredictor(src, rowBytes, rows, bpp) {

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PDF Unlock</title>
-<meta name="description" content="Remove the password from a PDF or reduce its file size. Runs entirely in your browser; your file is never uploaded.">
+<meta name="description" content="Remove the password from a PDF, reduce its file size or merge several into one. Runs entirely in your browser; your files are never uploaded.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23111'/%3E%3Cpath d='M11 15v-3a5 5 0 0 1 9.6-2' stroke='%23f4f1ea' stroke-width='2.2' fill='none' stroke-linecap='round'/%3E%3Crect x='8' y='15' width='16' height='11' rx='2' fill='%23f4f1ea'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -40,6 +40,10 @@
         <li><a href="#/reduce">
           <span class="action-name">Reduce PDF size</span>
           <span class="action-about">Make the file smaller, by the amount you choose</span>
+        </a></li>
+        <li><a href="#/merge">
+          <span class="action-name">Merge PDFs</span>
+          <span class="action-about">Combine several PDFs into one, in the order you choose</span>
         </a></li>
       </ul>
     </section>
@@ -95,6 +99,28 @@
       </form>
 
       <div id="reduce-status" class="status" role="status" aria-live="polite" hidden></div>
+    </section>
+    </div>
+
+    <div class="page" data-page="merge" hidden>
+    <a class="back" href="#/">All actions</a>
+    <section class="card">
+      <h1 tabindex="-1">Merge PDFs</h1>
+      <p class="lede">Add two or more PDFs and put them in order. They stay on this device.</p>
+
+      <form id="merge-form" novalidate>
+        <label id="merge-drop" class="drop" for="merge-file">
+          <input id="merge-file" type="file" accept="application/pdf,.pdf" multiple>
+          <span class="drop-title" id="merge-drop-title">Choose PDFs</span>
+          <span class="drop-sub" id="merge-drop-sub">or drop them here</span>
+        </label>
+
+        <ol id="merge-list" class="files" aria-label="PDFs in merge order" hidden></ol>
+
+        <button id="merge" class="primary" type="submit" disabled>Merge</button>
+      </form>
+
+      <div id="merge-status" class="status" role="status" aria-live="polite" hidden></div>
     </section>
     </div>
 
