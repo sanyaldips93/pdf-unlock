@@ -81,6 +81,15 @@ h1, .card h2 { font-size: clamp(2rem, 6vw, 2.75rem); line-height: 1.1; }
 .drop-title { font-family: var(--font-heading); font-size: 1.3rem; letter-spacing: var(--heading-tracking); word-break: break-all; }
 .drop-sub { color: var(--muted); font-size: 0.85rem; }
 
+.files { list-style: none; counter-reset: file; margin: 20px 0 0; padding: 0; border-top: var(--border) solid var(--line); }
+.files li { counter-increment: file; display: flex; align-items: center; padding: 6px 0; border-bottom: var(--border) solid var(--line); }
+.files li::before { content: counter(file); width: 1.75rem; flex: none; color: var(--muted); font-size: 0.85rem; }
+.files div { flex: 1; min-width: 0; margin-right: 8px; line-height: 1.35; }
+.file-name { display: block; overflow-wrap: anywhere; font-size: 0.95rem; }
+.icon { flex: none; width: 44px; height: 44px; padding: 0; background: none; border: 0; border-radius: var(--radius); color: var(--muted); }
+.icon:not(:disabled):hover { color: var(--text); }
+.icon:disabled { opacity: .3; cursor: not-allowed; }
+
 .field { display: flex; flex-direction: column; gap: 6px; margin-top: 20px; }
 .field > label { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.08em; display: flex; justify-content: space-between; gap: 8px; }
 .field > label .muted { text-transform: none; letter-spacing: 0; }
