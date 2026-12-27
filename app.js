@@ -2,6 +2,9 @@
   'use strict';
   const $ = (id) => document.getElementById(id);
 
+  // Everything runs in the visitor's memory, several copies of the file at once, so big files can crash the tab.
+  const MAX_FILE_MB = 50;
+
   // Percentage the user may take off a PDF. At 50 the result is never smaller than half the original.
   const REDUCE = { min: 5, max: 50, initial: 30 };
 
@@ -12,15 +15,21 @@
   /* ---------------- Shared tool panel: file picker, worker run, status ---------------- */
   // `prefix` selects the elements: '' for Unlock, 'reduce-' for Reduce.
   // `options()` is sent to the worker with the file; `describe(result, file)` returns { suffix, note } on success.
-  function createPanel({ prefix, button, workerUrl, busyText, onFile, options, describe }) {
+  // `name` is how other panels refer to this one while it runs: only one job runs at a time.
+  let running = null;
+  function createPanel({ name: jobName, prefix, button, workerUrl, busyText, onFile, options, describe }) {
     const el = (id) => $(prefix + id);
     const fileInput = el('file'), drop = el('drop'), status = el('status');
     let file = null, downloadUrl = null, busy = false;
+    el('drop-sub').textContent = `or drop it here · up to ${MAX_FILE_MB} MB`;
 
     function setFile(f) {
       if (!f || busy) return;
       if (!/\.pdf$/i.test(f.name) && f.type !== 'application/pdf') {
         return showStatus('error', 'That is not a PDF file.');
+      }
+      if (f.size > MAX_FILE_MB * 1048576) {
+        return showStatus('error', `That PDF is over the ${MAX_FILE_MB} MB limit. Choose a smaller one.`);
       }
       file = f;
       el('drop-title').textContent = f.name;
@@ -39,14 +48,18 @@
     el('form').addEventListener('submit', async (e) => {
       e.preventDefault();
       if (!file || busy) return;
+      if (running) return showStatus('error', `${running} is still running. Wait for it to finish, or cancel it first.`);
+      running = jobName;
       busy = true; button.disabled = fileInput.disabled = true;
-      showStatus('busy', busyText);
 
-      let worker, result;
+      let worker, result, cancel;
+      const cancelled = new Promise((resolve) => { cancel = () => resolve({ cancelled: true }); });
+      showStatus('busy', busyText, null, cancel);
       try {
-        const bytes = await file.arrayBuffer();
-        worker = new Worker(workerUrl);
-        result = await new Promise((resolve) => {
+        const bytes = await Promise.race([file.arrayBuffer(), cancelled]);
+        result = bytes.cancelled ? bytes : await new Promise((resolve) => {
+          cancelled.then(resolve);
+          worker = new Worker(workerUrl);
           worker.onmessage = (ev) => {
             if (ev.data.progress) status.querySelector('.msg').textContent = ev.data.progress;
             else resolve(ev.data);
@@ -59,7 +72,12 @@
       }
       worker?.terminate(); // kill the process whatever the outcome
 
+      running = null;
       busy = false; button.disabled = fileInput.disabled = false;
+      if (result.cancelled) {
+        showStatus('cancelled', 'Cancelled. No file was made.');
+        return button.focus({ preventScroll: true }); // the Cancel button that had focus is gone
+      }
       if (!result.ok) return showStatus('error', result.message);
 
       const { suffix, note } = describe(result, file);
@@ -70,7 +88,7 @@
       triggerDownload(downloadUrl, name);
     });
 
-    function showStatus(kind, msg, dl) {
+    function showStatus(kind, msg, dl, onCancel) {
       status.hidden = false;
       status.className = 'status ' + kind;
       status.innerHTML = '';
@@ -80,6 +98,12 @@
         const a = document.createElement('a');
         a.className = 'download'; a.href = dl.href; a.download = dl.name; a.textContent = 'Download again';
         status.appendChild(a);
+      }
+      if (onCancel) {
+        const c = document.createElement('button');
+        c.type = 'button'; c.className = 'ghost small'; c.textContent = 'Cancel';
+        c.addEventListener('click', onCancel);
+        status.appendChild(c);
       }
     }
     function clearStatus() { status.hidden = true; status.innerHTML = ''; }
@@ -98,7 +122,7 @@
   /* ---------------- Unlock ---------------- */
   const pw = $('password');
   createPanel({
-    prefix: '', button: $('unlock'), workerUrl: 'worker.js', busyText: 'Unlocking…',
+    name: 'Unlock', prefix: '', button: $('unlock'), workerUrl: 'worker.js', busyText: 'Unlocking…',
     options: () => ({ password: pw.value }),
     describe: (result) => ({
       suffix: '-unlocked',
@@ -128,7 +152,7 @@
   syncPercent();
 
   createPanel({
-    prefix: 'reduce-', button: $('reduce'), workerUrl: 'reduce-worker.js', busyText: 'Reducing…',
+    name: 'Reduce size', prefix: 'reduce-', button: $('reduce'), workerUrl: 'reduce-worker.js', busyText: 'Reducing…',
     onFile: (f) => { reduceFile = f; syncPercent(); },
     options: () => ({ percent: +percent.value, maxPercent: REDUCE.max }),
     describe: (result, file) => {
