@@ -16,19 +16,21 @@
   // `prefix` selects the elements: '' for Unlock, 'reduce-' for Reduce.
   // `options()` is sent to the worker with the file; `describe(result, file)` returns { suffix, note } on success.
   // `multiple` collects several files in the `list` element, where they can be reordered; the size limit covers them all.
+  // It needs at least `min` files. `kind` says which files are accepted; `thumbnails` shows each one in the list.
   // `name` is how other panels refer to this one while it runs: only one job runs at a time.
   let running = null;
-  function createPanel({ name: jobName, prefix, button, workerUrl, busyText, multiple = false, onFile, options = () => ({}), describe }) {
+  const PDF = { matches: (f) => /\.pdf$/i.test(f.name) || f.type === 'application/pdf', one: 'PDF file', many: 'PDFs' };
+  const IMAGE = { matches: (f) => /\.(jpe?g|png)$/i.test(f.name) || /^image\/(jpeg|png)$/.test(f.type), one: 'JPG or PNG image', many: 'images' };
+  function createPanel({ name: jobName, prefix, button, workerUrl, busyText, kind = PDF, multiple = false, min = multiple ? 2 : 1, thumbnails = false, onFile, options = () => ({}), describe }) {
     const el = (id) => $(prefix + id);
     const fileInput = el('file'), drop = el('drop'), status = el('status');
-    const isPdf = (f) => /\.pdf$/i.test(f.name) || f.type === 'application/pdf';
     let files = [], downloadUrl = null, busy = false;
     const emptyHint = multiple ? `or drop them here · up to ${MAX_FILE_MB} MB in total` : `or drop it here · up to ${MAX_FILE_MB} MB`;
     el('drop-sub').textContent = emptyHint;
 
     function setFile(f) {
       if (!f || busy) return;
-      if (!isPdf(f)) return showStatus('error', 'That is not a PDF file.');
+      if (!kind.matches(f)) return showStatus('error', `That is not a ${kind.one}.`);
       if (f.size > MAX_FILE_MB * 1048576) {
         return showStatus('error', `That PDF is over the ${MAX_FILE_MB} MB limit. Choose a smaller one.`);
       }
@@ -43,8 +45,8 @@
 
     function addFiles(added) {
       if (!added.length || busy) return;
-      const other = added.find((f) => !isPdf(f));
-      if (other) return showStatus('error', `“${other.name}” is not a PDF file. Nothing was added.`);
+      const other = added.find((f) => !kind.matches(f));
+      if (other) return showStatus('error', `“${other.name}” is not a ${kind.one}. Nothing was added.`);
       const total = totalSize([...files, ...added]);
       if (total > MAX_FILE_MB * 1048576) {
         return showStatus('error', `That would make ${formatSize(total)} in total, over the ${MAX_FILE_MB} MB limit. Nothing was added.`);
@@ -67,6 +69,7 @@
           b.addEventListener('click', onClick);
           return b;
         };
+        if (thumbnails) li.append(thumbnail(f));
         li.append(text,
           act('↑', 'Move up', i === 0, () => move(i, i - 1)),
           act('↓', 'Move down', i === files.length - 1, () => move(i, i + 1)),
@@ -74,18 +77,18 @@
         return li;
       }));
       el('list').hidden = !files.length;
-      el('drop-title').textContent = files.length ? 'Add more PDFs' : 'Choose PDFs';
+      el('drop-title').textContent = `${files.length ? 'Add more' : 'Choose'} ${kind.many}`;
       el('drop-sub').textContent = files.length
         ? `${files.length} ${files.length === 1 ? 'file' : 'files'} · ${formatSize(totalSize(files))} of ${MAX_FILE_MB} MB`
         : emptyHint;
-      button.disabled = busy || files.length < 2;
+      button.disabled = busy || files.length < min;
     }
     // Redrawing the list drops keyboard focus, so both put it back.
     function move(from, to) {
       files.splice(to, 0, ...files.splice(from, 1));
       clearStatus();
       renderList();
-      const [, up, down] = el('list').children[to].children;
+      const [up, down] = el('list').children[to].querySelectorAll('button');
       const same = to < from ? up : down;
       (same.disabled ? (same === up ? down : up) : same).focus();
     }
@@ -107,7 +110,7 @@
 
     el('form').addEventListener('submit', async (e) => {
       e.preventDefault();
-      if (files.length < (multiple ? 2 : 1) || busy) return;
+      if (files.length < min || busy) return;
       if (running) return showStatus('error', `${running} is still running. Wait for it to finish, or cancel it first.`);
       running = jobName;
       setBusy(true);
@@ -144,7 +147,7 @@
       const { suffix, note } = describe(result, files[0]);
       if (downloadUrl) URL.revokeObjectURL(downloadUrl);
       downloadUrl = URL.createObjectURL(new Blob([result.bytes], { type: 'application/pdf' }));
-      const name = files[0].name.replace(/\.pdf$/i, '') + suffix + '.pdf';
+      const name = files[0].name.replace(/\.(pdf|jpe?g|png)$/i, '') + suffix + '.pdf';
       showStatus('ok', note, { href: downloadUrl, name });
       triggerDownload(downloadUrl, name);
     });
@@ -174,7 +177,22 @@
     function clearStatus() { status.hidden = true; status.innerHTML = ''; }
   }
 
-  // Stop the browser opening a PDF dropped outside the box.
+  // One picture per file, kept while the list is redrawn so it does not flicker.
+  const thumbnailOf = new WeakMap();
+  function thumbnail(f) {
+    if (!thumbnailOf.has(f)) {
+      const img = document.createElement('img');
+      img.className = 'thumb'; img.alt = ''; img.decoding = 'async';
+      const url = URL.createObjectURL(f);
+      img.onload = () => URL.revokeObjectURL(url);
+      img.onerror = () => { URL.revokeObjectURL(url); img.style.visibility = 'hidden'; }; // not really an image: the worker says so
+      img.src = url;
+      thumbnailOf.set(f, img);
+    }
+    return thumbnailOf.get(f);
+  }
+
+  // Stop the browser opening a file dropped outside the box.
   window.addEventListener('dragover', (e) => e.preventDefault());
   window.addEventListener('drop', (e) => e.preventDefault());
 
@@ -242,6 +260,16 @@
       suffix: '-merged',
       note: `Merged into one PDF, ${formatSize(result.bytes.byteLength)}.`
         + (result.restricted ? ' Printing and editing restrictions were removed.' : ''),
+    }),
+  });
+
+  /* ---------------- Images to PDF ---------------- */
+  createPanel({
+    name: 'Images to PDF', prefix: 'images-', button: $('images'), workerUrl: 'images-worker.js', busyText: 'Reading the images…',
+    kind: IMAGE, multiple: true, min: 1, thumbnails: true,
+    describe: (result) => ({
+      suffix: '',
+      note: `Made a PDF with ${result.pages} ${result.pages === 1 ? 'page' : 'pages'}, ${formatSize(result.bytes.byteLength)}.`,
     }),
   });
 
