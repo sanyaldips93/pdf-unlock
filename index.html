@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>pdfops</title>
-<meta name="description" content="Remove the password from a PDF, reduce its file size, merge several into one or turn images into a PDF. Runs entirely in your browser; your files are never uploaded.">
+<meta name="description" content="Remove the password from a PDF, reduce its file size, merge several into one, split one into several or turn images into a PDF. Runs entirely in your browser; your files are never uploaded.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23111'/%3E%3Cpath d='M11 15v-3a5 5 0 0 1 9.6-2' stroke='%23f4f1ea' stroke-width='2.2' fill='none' stroke-linecap='round'/%3E%3Crect x='8' y='15' width='16' height='11' rx='2' fill='%23f4f1ea'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -44,6 +44,10 @@
         <li><a href="#/merge">
           <span class="action-name">Merge PDFs</span>
           <span class="action-about">Combine several PDFs into one, in the order you choose</span>
+        </a></li>
+        <li><a href="#/split">
+          <span class="action-name">Split a PDF</span>
+          <span class="action-about">Take out the pages you choose, or make every page its own PDF</span>
         </a></li>
         <li><a href="#/images">
           <span class="action-name">Images to PDF</span>
@@ -125,6 +129,32 @@
       </form>
 
       <div id="merge-status" class="status" role="status" aria-live="polite" hidden></div>
+    </section>
+    </div>
+
+    <div class="page" data-page="split" hidden>
+    <a class="back" href="#/">All actions</a>
+    <section class="card">
+      <h1 tabindex="-1">Split a PDF</h1>
+      <p class="lede">Each page or range you list becomes its own PDF. Your file stays on this device.</p>
+
+      <form id="split-form" novalidate>
+        <label id="split-drop" class="drop" for="split-file">
+          <input id="split-file" type="file" accept="application/pdf,.pdf">
+          <span class="drop-title" id="split-drop-title">Choose a PDF</span>
+          <span class="drop-sub" id="split-drop-sub">or drop it here</span>
+        </label>
+
+        <div class="field">
+          <label for="split-pages">Pages <span class="muted">(optional)</span></label>
+          <input id="split-pages" type="text" autocomplete="off" spellcheck="false" placeholder="e.g. 1-3, 5, 8-10" aria-describedby="split-hint">
+          <span id="split-hint" class="muted small-text">Leave empty to make every page its own PDF.</span>
+        </div>
+
+        <button id="split" class="primary" type="submit" disabled>Split</button>
+      </form>
+
+      <div id="split-status" class="status" role="status" aria-live="polite" hidden></div>
     </section>
     </div>
 
