@@ -1,5 +1,5 @@
 /* Merge worker. The PDFs never leave this browser tab. */
-importScripts('qpdf-run.js'); // defines qpdf() and fail()
+importScripts('qpdf-run.js'); // defines qpdf(), checkPdf() and fail()
 
 self.onmessage = async ({ data }) => {
   try {
@@ -15,17 +15,10 @@ async function merge(files) {
   let restricted = false;
   for (const [i, { name, bytes }] of files.entries()) {
     const input = new Uint8Array(bytes);
-    // 0 = needs open password, 2 = not encrypted, 3 = encrypted, no open password.
-    const probe = await qpdf(['--requires-password', '/in.pdf'], input);
-    if (probe.code === 0 || /invalid password/i.test(probe.stderr)) {
-      return fail('locked', `“${name}” needs a password to open. Unlock it first, then merge the unlocked copy.`);
-    }
-    // Warnings alone mean qpdf coped with a slightly broken file; any other line is an error.
-    const broken = probe.stderr.split('\n').some((line) => line.trim() && !line.startsWith('WARNING'));
-    if (probe.code !== 3 && (probe.code !== 2 || broken)) {
-      return fail('damaged', `“${name}” could not be read as a PDF.`);
-    }
-    restricted ||= probe.code === 3;
+    const state = await checkPdf(input);
+    if (state === 'locked') return fail('locked', `“${name}” needs a password to open. Unlock it first, then merge the unlocked copy.`);
+    if (state === 'damaged') return fail('damaged', `“${name}” could not be read as a PDF.`);
+    restricted ||= state === 'restricted';
     inputs[`/${i}.pdf`] = input;
   }
 

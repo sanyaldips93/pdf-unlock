@@ -17,11 +17,12 @@
   // `options()` is sent to the worker with the file; `describe(result, file)` returns { suffix, note } on success.
   // `multiple` collects several files in the `list` element, where they can be reordered; the size limit covers them all.
   // It needs at least `min` files. `kind` says which files are accepted; `thumbnails` shows each one in the list.
+  // `check()` returns a message when the form is not ready to run. `describe` may also return `ext` when the result is not a PDF.
   // `name` is how other panels refer to this one while it runs: only one job runs at a time.
   let running = null;
   const PDF = { matches: (f) => /\.pdf$/i.test(f.name) || f.type === 'application/pdf', one: 'PDF file', many: 'PDFs' };
   const IMAGE = { matches: (f) => /\.(jpe?g|png)$/i.test(f.name) || /^image\/(jpeg|png)$/.test(f.type), one: 'JPG or PNG image', many: 'images' };
-  function createPanel({ name: jobName, prefix, button, workerUrl, busyText, kind = PDF, multiple = false, min = multiple ? 2 : 1, thumbnails = false, onFile, options = () => ({}), describe }) {
+  function createPanel({ name: jobName, prefix, button, workerUrl, busyText, kind = PDF, multiple = false, min = multiple ? 2 : 1, thumbnails = false, onFile, check, options = () => ({}), describe }) {
     const el = (id) => $(prefix + id);
     const fileInput = el('file'), drop = el('drop'), status = el('status');
     let files = [], downloadUrl = null, busy = false;
@@ -111,6 +112,8 @@
     el('form').addEventListener('submit', async (e) => {
       e.preventDefault();
       if (files.length < min || busy) return;
+      const problem = check?.();
+      if (problem) return showStatus('error', problem);
       if (running) return showStatus('error', `${running} is still running. Wait for it to finish, or cancel it first.`);
       running = jobName;
       setBusy(true);
@@ -144,10 +147,10 @@
       }
       if (!result.ok) return showStatus('error', result.message);
 
-      const { suffix, note } = describe(result, files[0]);
+      const { suffix, note, ext = '.pdf' } = describe(result, files[0]);
       if (downloadUrl) URL.revokeObjectURL(downloadUrl);
-      downloadUrl = URL.createObjectURL(new Blob([result.bytes], { type: 'application/pdf' }));
-      const name = files[0].name.replace(/\.(pdf|jpe?g|png)$/i, '') + suffix + '.pdf';
+      downloadUrl = URL.createObjectURL(new Blob([result.bytes], { type: ext === '.zip' ? 'application/zip' : 'application/pdf' }));
+      const name = files[0].name.replace(/\.(pdf|jpe?g|png)$/i, '') + suffix + ext;
       showStatus('ok', note, { href: downloadUrl, name });
       triggerDownload(downloadUrl, name);
     });
@@ -259,6 +262,44 @@
     describe: (result) => ({
       suffix: '-merged',
       note: `Merged into one PDF, ${formatSize(result.bytes.byteLength)}.`
+        + (result.restricted ? ' Printing and editing restrictions were removed.' : ''),
+    }),
+  });
+
+  /* ---------------- Split ---------------- */
+  const splitPages = $('split-pages');
+  let splitFile = null;
+
+  // '1-3, 5, 8-' becomes [{ from: 1, to: 3 }, { from: 5, to: 5 }, { from: 8, to: null }]; null means the last page.
+  // An empty box is an empty list: every page on its own. Throws a message for anything else.
+  function parseRanges(text) {
+    return text.split(/[,;]/).map((part) => part.trim()).filter(Boolean).map((part) => {
+      const m = part.match(/^(\d{1,6})(?:\s*([-–—])\s*(\d{1,6})?)?$/);
+      if (!m) throw `“${part}” is not a page or a range. Write pages like 1-3, 5, 8-10.`;
+      const from = +m[1], to = m[3] ? +m[3] : m[2] ? null : from;
+      if (from === 0 || to === 0) throw 'Pages are counted from 1.';
+      if (to !== null && to < from) throw `“${part}” runs backwards. Put the smaller page first.`;
+      return { from, to };
+    });
+  }
+  const checkRanges = () => { try { parseRanges(splitPages.value); } catch (message) { return message; } };
+  splitPages.addEventListener('input', () => {
+    const problem = checkRanges();
+    const count = problem ? 0 : parseRanges(splitPages.value).length;
+    $('split-hint').textContent = problem
+      || (count ? `Makes ${count} ${count === 1 ? 'PDF' : 'PDFs, one for each part between commas'}.` : 'Leave empty to make every page its own PDF.');
+  });
+
+  createPanel({
+    name: 'Split', prefix: 'split-', button: $('split'), workerUrl: 'split-worker.js', busyText: 'Checking the PDF…',
+    onFile: (f) => { splitFile = f; },
+    check: checkRanges,
+    options: () => ({ ranges: parseRanges(splitPages.value), name: splitFile.name.replace(/\.pdf$/i, '') }),
+    describe: (result) => ({
+      suffix: result.suffix,
+      ext: result.count > 1 ? '.zip' : '.pdf',
+      note: (result.count > 1 ? `Split into ${result.count} PDFs, in one ZIP file, ` : 'Made one PDF, ')
+        + `${formatSize(result.bytes.byteLength)}.`
         + (result.restricted ? ' Printing and editing restrictions were removed.' : ''),
     }),
   });
