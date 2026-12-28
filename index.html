@@ -29,9 +29,12 @@
 
   <main>
     <!-- One data-page per screen; the router in app.js shows the one named in the address (#/unlock). -->
-    <section class="page" data-page="">
+    <section class="page home" data-page="">
       <h1 tabindex="-1">What do you need to do?</h1>
       <p class="lede">Your file stays on this device. Nothing is uploaded or stored.</p>
+      <div class="groups">
+      <section>
+      <h2>Work on a PDF</h2>
       <ul class="actions">
         <li><a href="#/unlock">
           <span class="action-name">Unlock a PDF</span>
@@ -45,11 +48,18 @@
           <span class="action-name">Merge PDFs</span>
           <span class="action-about">Combine several PDFs into one, in the order you choose</span>
         </a></li>
+      </ul>
+      </section>
+      <section>
+      <h2>Convert to PDF</h2>
+      <ul class="actions">
         <li><a href="#/images">
           <span class="action-name">Images to PDF</span>
-          <span class="action-about">Turn JPG, JPEG and PNG images into one PDF, one image per page</span>
+          <span class="action-about">JPG, JPEG and PNG, one image per page</span>
         </a></li>
       </ul>
+      </section>
+      </div>
     </section>
 
     <div class="page" data-page="unlock" hidden>

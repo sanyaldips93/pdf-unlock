@@ -44,6 +44,9 @@ h1, h2, h3 { font-family: var(--font-heading); font-weight: var(--heading-weight
 
 main { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 48px 16px; }
 .page { width: 100%; max-width: var(--card-width); }
+.home { max-width: 960px; }
+.groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 40px 64px; margin-top: 44px; }
+.groups h2 { margin-bottom: 12px; font-family: var(--font-body); font-size: 0.9rem; font-weight: 600; letter-spacing: 0; color: var(--muted); }
 .page h1:focus { outline: none; }
 .back { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin-bottom: 8px; font-size: 0.9rem; color: var(--muted); text-decoration: none; }
 .back::before { content: "←"; }
@@ -56,6 +59,11 @@ main { flex: 1; display: flex; flex-direction: column; align-items: center; just
 .action-name { font-family: var(--font-heading); font-size: 1.5rem; font-weight: var(--heading-weight); letter-spacing: var(--heading-tracking); line-height: 1.25; }
 .actions a:hover .action-name { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
 .action-about { grid-column: 1; color: var(--muted); font-size: 0.9rem; }
+@media (max-width: 720px) {
+  .groups { gap: 24px; margin-top: 24px; }
+  .actions a { padding: 11px 0; }
+  .action-about { display: none; }
+}
 .card {
   background: var(--surface);
   border: var(--border) solid var(--line);

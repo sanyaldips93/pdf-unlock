@@ -274,7 +274,7 @@
   });
 
   /* ---------------- Pages ---------------- */
-  // To add an action: a data-page block and a link in the list, both in index.html.
+  // To add an action: a data-page block and a link in the matching group on the home page, both in index.html.
   const pages = [...document.querySelectorAll('[data-page]')];
   const siteTitle = document.title;
   function showPage() {
