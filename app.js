@@ -22,6 +22,7 @@
   let running = null;
   const PDF = { matches: (f) => /\.pdf$/i.test(f.name) || f.type === 'application/pdf', one: 'PDF file', many: 'PDFs' };
   const IMAGE = { matches: (f) => /\.(jpe?g|png)$/i.test(f.name) || /^image\/(jpeg|png)$/.test(f.type), one: 'JPG or PNG image', many: 'images' };
+  const OFFICE = { matches: (f) => /\.(docx?|xlsx?|pptx?)$/i.test(f.name), one: 'Word, Excel or PowerPoint file' };
   function createPanel({ name: jobName, prefix, button, workerUrl, busyText, kind = PDF, multiple = false, min = multiple ? 2 : 1, thumbnails = false, onFile, check, options = () => ({}), describe }) {
     const el = (id) => $(prefix + id);
     const fileInput = el('file'), drop = el('drop'), status = el('status');
@@ -33,7 +34,7 @@
       if (!f || busy) return;
       if (!kind.matches(f)) return showStatus('error', `That is not a ${kind.one}.`);
       if (f.size > MAX_FILE_MB * 1048576) {
-        return showStatus('error', `That PDF is over the ${MAX_FILE_MB} MB limit. Choose a smaller one.`);
+        return showStatus('error', `That file is over the ${MAX_FILE_MB} MB limit. Choose a smaller one.`);
       }
       files = [f];
       el('drop-title').textContent = f.name;
@@ -150,7 +151,7 @@
       const { suffix, note, ext = '.pdf' } = describe(result, files[0]);
       if (downloadUrl) URL.revokeObjectURL(downloadUrl);
       downloadUrl = URL.createObjectURL(new Blob([result.bytes], { type: ext === '.zip' ? 'application/zip' : 'application/pdf' }));
-      const name = files[0].name.replace(/\.(pdf|jpe?g|png)$/i, '') + suffix + ext;
+      const name = files[0].name.replace(/\.(pdf|jpe?g|png|docx?|xlsx?|pptx?)$/i, '') + suffix + ext;
       showStatus('ok', note, { href: downloadUrl, name });
       triggerDownload(downloadUrl, name);
     });
@@ -312,6 +313,19 @@
       suffix: '',
       note: `Made a PDF with ${result.pages} ${result.pages === 1 ? 'page' : 'pages'}, ${formatSize(result.bytes.byteLength)}.`,
     }),
+  });
+
+  /* ---------------- Word, Excel and PowerPoint to PDF ---------------- */
+  createPanel({
+    name: 'Office to PDF', prefix: 'office-', button: $('office'), workerUrl: 'office-worker.js', busyText: 'Reading the file…',
+    kind: OFFICE,
+    describe: ({ bytes, dropped, uncalculated, legacy }) => {
+      let note = `Made a PDF, ${formatSize(bytes.byteLength)}.`;
+      if (dropped.length) note += ` Something is missing from it: ${dropped.join(', and ')}.`;
+      if (uncalculated) note += ' Some formulas have no saved result, so those cells are blank. Open the file in Excel, save it and try again.';
+      if (legacy) note += ' This is an older file type, so check how it looks. Saving it as .docx, .xlsx or .pptx first can help.';
+      return { suffix: '', note };
+    },
   });
 
   /* ---------------- Pages ---------------- */

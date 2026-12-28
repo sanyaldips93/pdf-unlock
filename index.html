@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>pdfops</title>
-<meta name="description" content="Remove the password from a PDF, reduce its file size, merge several into one, split one into several or turn images into a PDF. Runs entirely in your browser; your files are never uploaded.">
+<meta name="description" content="Remove the password from a PDF, reduce its file size, merge several into one, split one into several, or turn Word, Excel, PowerPoint and image files into a PDF. Runs entirely in your browser; your files are never uploaded.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23111'/%3E%3Cpath d='M11 15v-3a5 5 0 0 1 9.6-2' stroke='%23f4f1ea' stroke-width='2.2' fill='none' stroke-linecap='round'/%3E%3Crect x='8' y='15' width='16' height='11' rx='2' fill='%23f4f1ea'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -60,6 +60,10 @@
         <li><a href="#/images">
           <span class="action-name">Images to PDF</span>
           <span class="action-about">JPG, JPEG and PNG, one image per page</span>
+        </a></li>
+        <li><a href="#/office">
+          <span class="action-name">Word, Excel or PowerPoint to PDF</span>
+          <span class="action-about">DOCX, XLSX and PPTX, and the older DOC, XLS and PPT</span>
         </a></li>
       </ul>
       </section>
@@ -190,7 +194,27 @@
     </section>
     </div>
 
-    <p class="foot">Powered by <a href="https://github.com/qpdf/qpdf" target="_blank" rel="noopener">qpdf</a> compiled to WebAssembly and <a href="https://github.com/Hopding/pdf-lib" target="_blank" rel="noopener">pdf-lib</a>.</p>
+    <div class="page" data-page="office" hidden>
+    <a class="back" href="#/">All actions</a>
+    <section class="card">
+      <h1 tabindex="-1">Word, Excel or PowerPoint to PDF</h1>
+      <p class="lede">Your file stays on this device. Complex layouts can come out slightly different, so check the PDF before you send it.</p>
+
+      <form id="office-form" novalidate>
+        <label id="office-drop" class="drop" for="office-file">
+          <input id="office-file" type="file" accept=".docx,.doc,.xlsx,.xls,.pptx,.ppt">
+          <span class="drop-title" id="office-drop-title">Choose a file</span>
+          <span class="drop-sub" id="office-drop-sub">or drop it here</span>
+        </label>
+
+        <button id="office" class="primary" type="submit" disabled>Make PDF</button>
+      </form>
+
+      <div id="office-status" class="status" role="status" aria-live="polite" hidden></div>
+    </section>
+    </div>
+
+    <p class="foot">Powered by <a href="https://github.com/qpdf/qpdf" target="_blank" rel="noopener">qpdf</a> compiled to WebAssembly, <a href="https://github.com/Hopding/pdf-lib" target="_blank" rel="noopener">pdf-lib</a> and <a href="https://github.com/alex-krassavin/reamkit" target="_blank" rel="noopener">Reamkit</a>.</p>
   </main>
 
   <aside id="settings" class="settings" aria-label="Appearance settings" hidden>
