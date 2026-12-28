@@ -9,17 +9,28 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <script>
-  // Apply the admin's saved theme before first paint to avoid a flash. Everyone else gets the default look.
-  try {
-    const s = JSON.parse(localStorage.getItem('pdfunlock.settings') || 'null');
-    if (localStorage.getItem('pdfunlock.admin') && s && s.css) for (const [k, v] of Object.entries(s.css)) document.documentElement.style.setProperty(k, v);
-  } catch (_) {}
+  // Before first paint, to avoid a flash: light or dark (the visitor's choice, else their device's setting),
+  // then the admin's saved look on top. Everyone else gets the default look.
+  {
+    const root = document.documentElement;
+    let theme = null, look = null;
+    try {
+      theme = localStorage.getItem('pdfunlock.theme');
+      if (localStorage.getItem('pdfunlock.admin')) look = JSON.parse(localStorage.getItem('pdfunlock.look') || 'null');
+    } catch (_) {}
+    root.dataset.theme = theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    if (look && look.css) for (const [k, v] of Object.entries({ ...look.css, ...look.vars[root.dataset.theme] })) root.style.setProperty(k, v);
+  }
 </script>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header class="top">
-    <a class="brand" href="#/"><span class="mark" aria-hidden="true"></span>pdfops</a>
+    <a class="brand" href="#/"><span class="mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5"/></svg></span>pdfops</a>
+    <button type="button" id="theme-toggle" class="theme-toggle" aria-label="Dark theme" aria-pressed="false" title="Switch between light and dark">
+      <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 3v1.5M12 19.5V21M3 12h1.5M19.5 12H21M5.6 5.6l1.1 1.1M17.3 17.3l1.1 1.1M18.4 5.6l-1.1 1.1M6.7 17.3l-1.1 1.1"/></svg>
+      <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>
+    </button>
     <button type="button" id="admin-login" class="ghost">Log in</button>
     <div class="row" id="admin-bar" hidden>
       <button type="button" id="open-settings" class="ghost" aria-controls="settings" aria-expanded="false">Customise</button>
@@ -36,19 +47,23 @@
       <section>
       <h2>Work on a PDF</h2>
       <ul class="actions">
-        <li><a href="#/unlock">
+        <li><a class="blue" href="#/unlock">
+          <span class="action-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="shackle" pathLength="1" d="M8 11V8a4 4 0 0 1 8 0v3"/><rect class="lock" x="5" y="11" width="14" height="9" rx="2"/></svg></span>
           <span class="action-name">Unlock a PDF</span>
           <span class="action-about">Remove its password or its printing and editing restrictions</span>
         </a></li>
-        <li><a href="#/reduce">
+        <li><a class="orange" href="#/reduce">
+          <span class="action-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="in-a" d="M20 4l-6 6M14 5v5h5"/><path class="in-b" d="M4 20l6-6M10 19v-5H5"/></svg></span>
           <span class="action-name">Reduce PDF size</span>
           <span class="action-about">Make the file smaller, by the amount you choose</span>
         </a></li>
-        <li><a href="#/merge">
+        <li><a class="violet" href="#/merge">
+          <span class="action-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect class="sheet-a" x="4" y="3" width="10" height="13" rx="2"/><path class="sheet-b" d="M18 8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-6a2 2 0 0 1-2-2"/></svg></span>
           <span class="action-name">Merge PDFs</span>
           <span class="action-about">Combine several PDFs into one, in the order you choose</span>
         </a></li>
-        <li><a href="#/split">
+        <li><a class="yellow" href="#/split">
+          <span class="action-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h2M11 12h2M18 12h2"/><path class="half-a" d="M6 8V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v3"/><path class="half-b" d="M6 16v3a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-3"/></svg></span>
           <span class="action-name">Split a PDF</span>
           <span class="action-about">Take out pages, or make every page its own PDF</span>
         </a></li>
@@ -57,11 +72,13 @@
       <section>
       <h2>Convert to PDF</h2>
       <ul class="actions">
-        <li><a href="#/images">
+        <li><a class="green" href="#/images">
+          <span class="action-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><circle class="sun-up" cx="9" cy="9" r="1.6"/><path class="hill" pathLength="1" d="M20 15l-4.5-4.5L6 20"/></svg></span>
           <span class="action-name">Images to PDF</span>
           <span class="action-about">JPG, JPEG and PNG, one image per page</span>
         </a></li>
-        <li><a href="#/office">
+        <li><a class="pink" href="#/office">
+          <span class="action-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5"/><path class="line" pathLength="1" d="M9 13h6"/><path class="line" pathLength="1" d="M9 17h4"/></svg></span>
           <span class="action-name">Word, Excel or PowerPoint to PDF</span>
           <span class="action-about">DOCX, XLSX and PPTX, and the older DOC, XLS and PPT</span>
         </a></li>
@@ -79,6 +96,7 @@
       <form id="form" novalidate>
         <label id="drop" class="drop" for="file">
           <input id="file" type="file" accept="application/pdf,.pdf">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
           <span class="drop-title" id="drop-title">Choose a PDF</span>
           <span class="drop-sub" id="drop-sub">or drop it here</span>
         </label>
@@ -107,6 +125,7 @@
       <form id="reduce-form" novalidate>
         <label id="reduce-drop" class="drop" for="reduce-file">
           <input id="reduce-file" type="file" accept="application/pdf,.pdf">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
           <span class="drop-title" id="reduce-drop-title">Choose a PDF</span>
           <span class="drop-sub" id="reduce-drop-sub">or drop it here</span>
         </label>
@@ -133,6 +152,7 @@
       <form id="merge-form" novalidate>
         <label id="merge-drop" class="drop" for="merge-file">
           <input id="merge-file" type="file" accept="application/pdf,.pdf" multiple>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
           <span class="drop-title" id="merge-drop-title">Choose PDFs</span>
           <span class="drop-sub" id="merge-drop-sub">or drop them here</span>
         </label>
@@ -155,6 +175,7 @@
       <form id="split-form" novalidate>
         <label id="split-drop" class="drop" for="split-file">
           <input id="split-file" type="file" accept="application/pdf,.pdf">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
           <span class="drop-title" id="split-drop-title">Choose a PDF</span>
           <span class="drop-sub" id="split-drop-sub">or drop it here</span>
         </label>
@@ -181,6 +202,7 @@
       <form id="images-form" novalidate>
         <label id="images-drop" class="drop" for="images-file">
           <input id="images-file" type="file" accept="image/jpeg,image/png,.jpg,.jpeg,.png" multiple>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
           <span class="drop-title" id="images-drop-title">Choose images</span>
           <span class="drop-sub" id="images-drop-sub">or drop them here</span>
         </label>
@@ -203,6 +225,7 @@
       <form id="office-form" novalidate>
         <label id="office-drop" class="drop" for="office-file">
           <input id="office-file" type="file" accept=".docx,.doc,.xlsx,.xls,.pptx,.ppt">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
           <span class="drop-title" id="office-drop-title">Choose a file</span>
           <span class="drop-sub" id="office-drop-sub">or drop it here</span>
         </label>
@@ -230,6 +253,7 @@
 
     <div class="group">
       <h3>Colours</h3>
+      <p class="muted small-text">These change the <span id="colors-theme"></span> theme. Use the button at the top of the site to switch.</p>
       <div class="colors" id="colors"></div>
     </div>
 
