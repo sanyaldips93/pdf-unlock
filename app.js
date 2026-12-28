@@ -479,7 +479,7 @@
   for (const [name, p] of Object.entries(PRESETS)) {
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'preset'; b.dataset.preset = name;
-    b.innerHTML = `<span class="swatch" style="background:linear-gradient(135deg, ${p['--bg'] || '#ffffff'} 50%, ${p['--text'] || '#17171c'} 50%)"></span>${name}`;
+    b.innerHTML = `<span class="swatch" style="background:linear-gradient(135deg, ${p['--bg'] || '#f8f5ee'} 50%, ${p['--text'] || '#17171c'} 50%)"></span>${name}`;
     b.addEventListener('click', () => { settings.vars[theme()] = { ...p }; apply(); });
     presetsEl.appendChild(b);
   }
