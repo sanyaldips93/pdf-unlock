@@ -332,11 +332,24 @@
   // To add an action: a data-page block and a link in the matching group on the home page, both in index.html.
   const pages = [...document.querySelectorAll('[data-page]')];
   const siteTitle = document.title;
+
+  // Each action's icon plays its animation (style.css) once when the list opens, one after another, and on hover or focus.
+  const icons = [...document.querySelectorAll('.action-icon')];
+  function play(icon, wait = 0) {
+    if (icon.classList.contains('play')) return;
+    icon.style.setProperty('--wait', wait + 's');
+    icon.classList.add('play');
+    Promise.allSettled(icon.getAnimations({ subtree: true }).map((a) => a.finished)).then(() => icon.classList.remove('play'));
+  }
+  function playIcons() { icons.forEach((icon, i) => play(icon, 0.3 + i * 0.12)); }
+  for (const icon of icons) for (const event of ['pointerenter', 'focus']) icon.parentElement.addEventListener(event, () => play(icon));
+
   function showPage() {
     const name = location.hash.replace(/^#\/?/, '');
     const page = pages.find((p) => p.dataset.page === name) || pages[0]; // unknown address: the list
     for (const p of pages) p.hidden = p !== page;
     const heading = page.querySelector('h1');
+    if (page === pages[0]) playIcons();
     document.title = page === pages[0] ? siteTitle : `${heading.textContent} · ${siteTitle}`;
     return heading;
   }
@@ -348,7 +361,7 @@
   showPage();
 
   /* ---------------- Appearance settings ---------------- */
-  const KEY = 'pdfunlock.settings', ADMIN_KEY = 'pdfunlock.admin';
+  const KEY = 'pdfunlock.look', THEME_KEY = 'pdfunlock.theme', ADMIN_KEY = 'pdfunlock.admin';
   const root = document.documentElement;
 
   const COLOR_FIELDS = [
@@ -356,6 +369,7 @@
     ['--line', 'Borders'], ['--accent', 'Button'], ['--accent-text', 'Button text'],
   ];
   const PRESETS = {
+    'Default': {}, // the colours in style.css
     'Ink': { '--bg': '#0b0b0b', '--surface': '#121212', '--text': '#f4f1ea', '--muted': '#9a968e', '--line': '#2a2a2a', '--accent': '#f4f1ea', '--accent-text': '#0b0b0b' },
     'Paper': { '--bg': '#f4f1ea', '--surface': '#fbf9f4', '--text': '#111111', '--muted': '#6e6a62', '--line': '#d9d4c9', '--accent': '#111111', '--accent-text': '#f4f1ea' },
     'Charcoal': { '--bg': '#1a1a1a', '--surface': '#222222', '--text': '#ece8df', '--muted': '#8f8b83', '--line': '#363636', '--accent': '#ece8df', '--accent-text': '#1a1a1a' },
@@ -364,15 +378,15 @@
   const FONTS = [
     ['Cormorant Garamond', 'serif'], ['Playfair Display', 'serif'], ['EB Garamond', 'serif'], ['Libre Baskerville', 'serif'],
     ['DM Serif Display', 'serif'], ['Fraunces', 'serif'], ['Instrument Serif', 'serif'],
-    ['Inter', 'sans-serif'], ['Manrope', 'sans-serif'], ['DM Sans', 'sans-serif'], ['Space Grotesk', 'sans-serif'],
+    ['Figtree', 'sans-serif'], ['Inter', 'sans-serif'], ['Manrope', 'sans-serif'], ['DM Sans', 'sans-serif'], ['Space Grotesk', 'sans-serif'],
     ['IBM Plex Sans', 'sans-serif'], ['Work Sans', 'sans-serif'], ['Syne', 'sans-serif'],
     ['JetBrains Mono', 'monospace'], ['IBM Plex Mono', 'monospace'],
     ['System UI', 'system'], ['Georgia', 'system-serif'], ['Helvetica', 'system-sans'],
   ];
   const DEFAULTS = {
-    vars: { ...PRESETS.Ink },
-    headingFont: 'Cormorant Garamond', bodyFont: 'Inter',
-    fontSize: 16, headingWeight: 500, tracking: 0, radius: 4, border: 1, width: 520,
+    vars: { light: {}, dark: {} }, // colours changed from the ones in style.css, kept apart for each theme
+    headingFont: 'Figtree', bodyFont: 'Figtree',
+    fontSize: 16, headingWeight: 700, tracking: -0.02, radius: 12, border: 1, width: 560,
   };
 
   let isAdmin = false;
@@ -380,10 +394,16 @@
   // Only an admin sees a saved look; everyone else gets the default.
   let settings = isAdmin ? load() : structuredClone(DEFAULTS);
 
+  // Settings codes copied before there were two themes hold one set of colours; it is used for both.
+  function withDefaults({ css, ...s }) {
+    const vars = s.vars || {};
+    const { light, dark } = vars['--bg'] ? { light: vars, dark: vars } : vars;
+    return { ...DEFAULTS, ...s, vars: { light: { ...light }, dark: { ...dark } } };
+  }
   function load() {
     try {
       const s = JSON.parse(localStorage.getItem(KEY) || 'null');
-      if (s) { delete s.css; return { ...DEFAULTS, ...s, vars: { ...DEFAULTS.vars, ...(s.vars || {}) } }; }
+      if (s) return withDefaults(s);
     } catch (_) {}
     return structuredClone(DEFAULTS);
   }
@@ -403,8 +423,7 @@
 
   function apply() {
     const s = settings;
-    const vars = {
-      ...s.vars,
+    const css = {
       '--font-heading': fontStack(s.headingFont),
       '--font-body': fontStack(s.bodyFont),
       '--font-size': s.fontSize + 'px',
@@ -414,13 +433,31 @@
       '--border': s.border + 'px',
       '--card-width': s.width + 'px',
     };
-    for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
+    for (const [k, v] of Object.entries(css)) root.style.setProperty(k, v);
+    for (const [k] of COLOR_FIELDS) root.style.setProperty(k, s.vars[theme()][k] || ''); // empty: back to style.css
     loadFonts([s.headingFont, s.bodyFont]);
     // Also persist the resolved CSS vars so the pre-paint script in index.html can restore them.
-    if (isAdmin) try { localStorage.setItem(KEY, JSON.stringify({ ...s, css: vars })); } catch (_) {}
+    if (isAdmin) try { localStorage.setItem(KEY, JSON.stringify({ ...s, css })); } catch (_) {}
     syncControls();
     if (document.activeElement !== codeEl) codeEl.value = JSON.stringify(settings);
   }
+
+  // Light or dark. index.html sets it before first paint; it follows the device until the visitor presses the button.
+  function theme() { return root.dataset.theme; }
+  function setTheme(name) {
+    root.dataset.theme = name;
+    $('theme-toggle').setAttribute('aria-pressed', String(name === 'dark'));
+    apply();
+  }
+  $('theme-toggle').addEventListener('click', () => {
+    setTheme(theme() === 'dark' ? 'light' : 'dark');
+    try { localStorage.setItem(THEME_KEY, theme()); } catch (_) {}
+  });
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => {
+    let chosen = null;
+    try { chosen = localStorage.getItem(THEME_KEY); } catch (_) {}
+    if (!chosen) setTheme(e.matches ? 'dark' : 'light');
+  });
 
   // One <link> per Google Font. Ask for a weight range; static single-weight fonts reject that, so fall back to the plain family.
   const loadedFonts = new Set();
@@ -442,8 +479,8 @@
   for (const [name, p] of Object.entries(PRESETS)) {
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'preset'; b.dataset.preset = name;
-    b.innerHTML = `<span class="swatch" style="background:linear-gradient(135deg, ${p['--bg']} 50%, ${p['--text']} 50%)"></span>${name}`;
-    b.addEventListener('click', () => { settings.vars = { ...p }; apply(); });
+    b.innerHTML = `<span class="swatch" style="background:linear-gradient(135deg, ${p['--bg'] || '#ffffff'} 50%, ${p['--text'] || '#17171c'} 50%)"></span>${name}`;
+    b.addEventListener('click', () => { settings.vars[theme()] = { ...p }; apply(); });
     presetsEl.appendChild(b);
   }
 
@@ -451,7 +488,7 @@
   for (const [v, label] of COLOR_FIELDS) {
     const wrap = document.createElement('label'); wrap.className = 'color';
     const inp = document.createElement('input'); inp.type = 'color'; inp.dataset.var = v;
-    inp.addEventListener('input', () => { settings.vars[v] = inp.value; apply(); });
+    inp.addEventListener('input', () => { settings.vars[theme()][v] = inp.value; apply(); });
     wrap.append(inp, document.createTextNode(label));
     colorsEl.appendChild(wrap);
   }
@@ -489,7 +526,7 @@
     try {
       const s = JSON.parse(codeEl.value);
       if (!s || typeof s !== 'object' || !s.vars) throw 0;
-      settings = { ...DEFAULTS, ...s, vars: { ...DEFAULTS.vars, ...s.vars } };
+      settings = withDefaults(s);
       apply(); codeMsg.textContent = 'Loaded.';
     } catch (_) { codeMsg.textContent = 'That code is not valid.'; }
   });
@@ -503,13 +540,15 @@
     sel.value = name;
   }
   function syncControls() {
-    colorsEl.querySelectorAll('input').forEach((i) => { i.value = settings.vars[i.dataset.var]; });
+    const own = settings.vars[theme()], shown = getComputedStyle(root);
+    colorsEl.querySelectorAll('input').forEach((i) => { i.value = shown.getPropertyValue(i.dataset.var).trim(); });
+    $('colors-theme').textContent = theme();
     ensureOption($('font-heading'), settings.headingFont);
     ensureOption($('font-body'), settings.bodyFont);
     for (const [id, key, fmt] of RANGES) { $(id).value = settings[key]; $(id + '-out').textContent = fmt(settings[key]); }
     presetsEl.querySelectorAll('.preset').forEach((b) => {
       const p = PRESETS[b.dataset.preset];
-      b.setAttribute('aria-pressed', String(Object.keys(p).every((k) => p[k].toLowerCase() === String(settings.vars[k]).toLowerCase())));
+      b.setAttribute('aria-pressed', String(COLOR_FIELDS.every(([k]) => (p[k] || '').toLowerCase() === (own[k] || '').toLowerCase())));
     });
   }
 
@@ -559,6 +598,6 @@
   window.addEventListener('hashchange', checkAdminLink);
 
   syncAdminBar();
-  apply();
+  setTheme(theme());
   checkAdminLink();
 })();
